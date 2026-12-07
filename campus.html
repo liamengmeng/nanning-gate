@@ -1,0 +1,1787 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>南宁学院 · 全校园漫游</title>
+<style>
+  /* 页面基础：全屏画布，禁止滚动与选中 */
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#c6d8e4;
+    font-family:"PingFang SC","Microsoft YaHei",sans-serif;-webkit-user-select:none;user-select:none;}
+  #gl{display:block;width:100%;height:100%;}
+
+  /* ---------- 顶部标题 ---------- */
+  #title{position:fixed;top:14px;left:16px;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.45);
+    pointer-events:none;z-index:5;}
+  #title h1{margin:0;font-size:19px;letter-spacing:2px;font-weight:700;}
+  #title p{margin:3px 0 0;font-size:11px;opacity:.85;letter-spacing:1px;}
+
+  /* ---------- 右上视角传送按钮 ---------- */
+  #views{position:fixed;top:12px;right:12px;display:flex;flex-wrap:wrap;gap:6px;
+    justify-content:flex-end;max-width:46vw;z-index:6;}
+  #views button{padding:6px 11px;border:none;border-radius:14px;cursor:pointer;
+    background:rgba(255,255,255,.82);color:#2c4650;font-size:12px;letter-spacing:1px;
+    box-shadow:0 1px 4px rgba(0,0,0,.18);}
+  #views button:active{background:#fff;}
+
+  /* ---------- 进入校园引导页 ---------- */
+  #intro{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;
+    justify-content:flex-end;padding-bottom:9vh;z-index:8;pointer-events:none;
+    background:linear-gradient(rgba(10,30,40,0) 55%,rgba(10,30,40,.55));}
+  #intro.hide{display:none;}
+  #introBtn{pointer-events:auto;padding:13px 46px;border:none;border-radius:26px;cursor:pointer;
+    background:rgba(255,255,255,.92);color:#1d4a8d;font-size:17px;font-weight:700;letter-spacing:4px;
+    box-shadow:0 3px 14px rgba(0,0,0,.35);}
+  #introTip{margin-top:12px;color:#fff;font-size:12px;letter-spacing:1px;opacity:.9;text-shadow:0 1px 3px rgba(0,0,0,.5);}
+
+  /* ---------- 底部操作提示 ---------- */
+  #help{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);color:#fff;font-size:11px;
+    letter-spacing:1px;text-shadow:0 1px 3px rgba(0,0,0,.5);pointer-events:none;z-index:5;
+    background:rgba(20,40,50,.35);padding:5px 14px;border-radius:12px;white-space:nowrap;}
+
+  /* ---------- 准星 ---------- */
+  #cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;
+    background:rgba(255,255,255,.85);box-shadow:0 0 3px rgba(0,0,0,.5);pointer-events:none;z-index:5;display:none;}
+
+  /* ---------- 地标接近提示 ---------- */
+  #hint{position:fixed;bottom:52px;left:50%;transform:translateX(-50%);z-index:6;display:none;
+    background:rgba(255,255,255,.9);color:#2c4650;font-size:13px;letter-spacing:1px;
+    padding:7px 18px;border-radius:16px;box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer;border:none;}
+
+  /* ---------- 地标信息卡 ---------- */
+  #card{position:fixed;right:16px;bottom:16px;width:320px;max-width:calc(100vw - 32px);z-index:9;
+    background:rgba(252,251,247,.96);border-radius:12px;overflow:hidden;display:none;
+    box-shadow:0 6px 28px rgba(0,0,0,.35);}
+  #card.show{display:block;}
+  #card img{width:100%;height:190px;object-fit:cover;display:block;background:#dfe6e9;}
+  #cardBody{padding:12px 16px 14px;}
+  #cardTitle{margin:0;font-size:17px;color:#1d4a8d;letter-spacing:1px;}
+  #cardText{margin:7px 0 0;font-size:12.5px;line-height:1.75;color:#4a5560;}
+  #cardClose{position:absolute;top:8px;right:10px;width:28px;height:28px;border:none;border-radius:50%;
+    background:rgba(0,0,0,.45);color:#fff;font-size:15px;cursor:pointer;line-height:28px;}
+
+  /* ---------- 移动端虚拟摇杆 ---------- */
+  #stick{position:fixed;left:26px;bottom:26px;width:110px;height:110px;border-radius:50%;z-index:6;
+    background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.4);display:none;
+    touch-action:none;}
+  #stickNub{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;
+    border-radius:50%;background:rgba(255,255,255,.55);}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="title">
+  <h1>南宁学院 · 全校园漫游</h1>
+  <p>南大门 — 厚德广场 — 不孤湖 — 图书馆 · Three.js 实景版</p>
+</div>
+
+<div id="views"></div>
+
+<div id="intro">
+  <button id="introBtn">进 入 校 园</button>
+  <div id="introTip">桌面端：鼠标转视角 / WASD 行走 / Shift 奔跑 / 点击地标查看 · 移动端：左侧摇杆行走，右侧拖动转视角</div>
+</div>
+
+<div id="help"></div>
+<div id="cross"></div>
+<button id="hint"></button>
+
+<div id="card">
+  <button id="cardClose">✕</button>
+  <img id="cardImg" alt="">
+  <div id="cardBody">
+    <h3 id="cardTitle"></h3>
+    <p id="cardText"></p>
+  </div>
+</div>
+
+<div id="stick"><div id="stickNub"></div></div>
+
+<script src="lib/three.min.js"></script>
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   南宁学院 · 全校园漫游版
+   布局数据内联自官方《南宁学院校园平面图（2025秋更新）》数字化文件：
+   建筑占地 / 道路 / 水体 / 广场 / 校园边界全部按平面图 px 坐标换算生成。
+   中轴四座主建筑（南大门 / 升旗台 / 风雨桥 / 图书馆）几何从 index.html
+   原样移植（addBox/addRoof 等建模原语），按平面图位置平移 / 转向；
+   其余建筑由 B 表包围盒 + 通用生成器生成。
+   旧网格由 shim 转换为 Three.js BufferGeometry，交给 GPU 渲染。
+   ============================================================ */
+
+/* ============================================================
+   官方《南宁学院校园平面图（2025秋更新）》数字化数据（内联，保持 file:// 双击可用）
+   原始图片：1920 x 1491 px，坐标单位 px，原点为图片左上角
+   换算：1 px = 0.62 m；世界原点 = 南门中心 (638,1345)
+   世界坐标：x = (px-638)*0.62（东为正）  z = (py-1345)*0.62（南为正，北为负）
+   ============================================================ */
+const ORIGIN_PX = 638, ORIGIN_PY = 1345, M_PER_PX = 0.62;
+const WX = px => (px - ORIGIN_PX) * M_PER_PX;
+const WZ = py => (py - ORIGIN_PY) * M_PER_PX;
+/* px 包围盒 → 世界矩形 [x1,z1,x2,z2]（已保证 x1<x2, z1<z2） */
+function rectPx(x1,y1,x2,y2){ return [WX(x1),WZ(y1),WX(x2),WZ(y2)]; }
+/* px 点列 → 世界点列 [[x,z],...] */
+function polyPx(pts){ return pts.map(p=>[WX(p[0]),WZ(p[1])]); }
+
+/* ---------------- 建筑包围盒（px，格式 [x1,y1,x2,y2]） ---------------- */
+const B = {
+  // 中轴
+  library:        [586,782,726,868],
+  admin:          [395,1244,545,1329],   // 行政楼（深红）
+  complex:        [741,1237,928,1329],   // 综合楼（深红，含艺术与设计学院、继续教育学院）
+  // 敷文园（教学楼群，黄色）
+  fuwenA:         [757,1075,968,1135],
+  fuwenB:         [864,989,969,1059],
+  fuwenC:         [394,1111,494,1165],
+  fuwenD:         [378,1029,478,1082],
+  fuwenE:         [378,944,477,997],
+  fuwenF:         [378,850,479,902],
+  // 南硅谷（粉色）
+  nanguiguA:      [200,1067,302,1112],
+  nanguiguB:      [200,967,301,1020],
+  nanguiguC:      [199,866,301,920],
+  nanguiguD:      [199,770,301,826],
+  nanguiguE:      [188,621,288,700],
+  chuangye:       [153,755,198,1133],   // 大学生创业园（竖长）
+  // 西北
+  xinwenke:       [169,255,317,344],    // 新文科大楼
+  xingongke:      [197,383,280,469],    // 新工科大楼
+  dongmeng:       [196,500,280,587],    // 广西中国-东盟综合交通国际联合重点实验室
+  huada:          [363,335,394,481],    // 华大产业学院（竖长）
+  track:          [442,283,578,538],    // 田径运动场（跑道环）
+  stand:          [395,302,422,515],    // 看台（竖长，跑道西侧）
+  soccer5:        [636,283,735,375],    // 5人制足球场
+  basketballN:    [638,388,733,479],    // 篮球场（北）
+  volleyball:     [640,475,730,545],    // 排球场
+  tennis:         [751,419,808,518],    // 网球场
+  training:       [833,406,909,521],    // 体育训练馆
+  basketballW:    [370,590,499,708],    // 篮球场（西）
+  gym:            [567,580,714,675],    // 体育馆（宝鼎造型）
+  pool:           [793,575,829,640],    // 游泳池
+  activity:       [790,595,941,675],    // 学生活动中心
+  // 北部
+  yingxiong:      [440,167,593,213],    // 英雄馆
+  zhizao:         [768,165,922,208],    // 智能制造创新中心
+  canteen2:       [1034,160,1115,205],  // 第二食堂 / 三丰酒店
+  zhenlong:       [1292,155,1361,198],  // 镇龙社区卫生服务中心
+  aqi:            [1390,157,1575,228],  // 阿七美食城
+  foodstreet:     [1414,247,1576,278],  // 美食街
+  // 卧龙岗（学生宿舍，橙褐）
+  wlg1:           [1058,592,1165,648],
+  wlg2:           [1058,517,1165,573],
+  wlg3:           [1058,442,1164,498],
+  wlg4:           [1058,368,1164,423],
+  wlg5:           [1058,294,1165,349],
+  wlg6A:          [1250,686,1386,776],
+  wlg6B:          [1231,611,1372,703],
+  wlg7:           [1313,511,1430,587],
+  wlg8:           [1294,445,1417,534],
+  wlg9:           [1271,364,1387,444],
+  wlg10:          [1251,285,1368,364],
+  wlg11:          [1311,1276,1386,1329],
+  wlg12:          [1419,1276,1494,1329],
+  canteen1:       [1055,721,1208,814],  // 第一食堂
+  // 东南
+  yanyi:          [1039,1240,1173,1311], // 演艺中心
+  kinder:         [1039,1334,1147,1353], // 幼儿园
+  canteen3:       [1191,1313,1275,1356], // 第三食堂
+  // 西席苑（教师宿舍，黄色小楼）
+  xixi1:          [1072,1143,1130,1169],
+  xixi2:          [1088,1069,1150,1096],
+  xixi3:          [1171,1070,1199,1095],
+  xixi4:          [1153,1146,1182,1172],
+  xixi5:          [1370,1101,1432,1133],
+  xixi6:          [1445,1113,1508,1146]
+};
+
+/* ---------------- 门 ---------------- */
+const GATE_S = {cx:638, cy:1345, w:119};   // 南门（橙色横线 [579,1339,697,1352]）
+const GATE_N = {cx:971, cy:153,  w:42};    // 北门
+const GATE_W = {cx:548, cy:1348, w:48};    // 西侧门（约）
+const GATE_E = {cx:728, cy:1348, w:48};    // 东侧门（约）
+
+/* ---------------- 水体（px，顺时针） ---------------- */
+const LAKE_PX = [
+  [799,766],[926,768],[945,782],[946,814],[948,828],[950,877],[898,889],[918,941],
+  [910,957],[821,950],[800,963],[783,1021],[734,1044],[676,1047],[660,1017],[638,1010],
+  [594,1048],[597,1026],[568,1000],[563,974],[583,913],[616,903],[739,917],[753,889],
+  [765,880],[765,855],[776,852],[804,814],[798,767]
+];
+/* 盘龙树小岛（湖东北部，桥东端落脚点） */
+const DRAGON_ISLAND_PX = [
+  [848,820],[863,821],[875,834],[880,852],[886,870],[886,888],
+  [863,890],[853,876],[853,858],[841,852],[837,840],[838,828]
+];
+/* 北湖（两块） */
+const BEIHU_MAIN_PX = [
+  [1142,156],[1208,156],[1218,200],[1295,200],[1362,206],[1401,188],[1411,200],[1400,218],
+  [1312,223],[1266,222],[1252,206],[1180,220],[1144,200],[1140,188],[1146,165]
+];
+const BEIHU_WEST_PX = [
+  [1007,188],[1021,204],[1056,216],[1114,210],[1129,200],[1132,215],[1114,223],[1039,218],[1018,222],[1007,202]
+];
+/* 冲天溪（南北向细长水带） */
+const STREAM_PX = [
+  [1004,370],[1036,370],[1038,385],[1038,397],[1027,424],[1011,425],
+  [1005,443],[1027,446],[1033,483],[1023,518],[1037,545],[1030,576],[1025,593],
+  [1038,603],[1028,639],[1030,683],[1007,681],[1013,599],[1010,483]
+];
+/* 东南水面 */
+const SE_POND_PX = [
+  [1320,1115],[1342,1127],[1351,1155],[1396,1168],[1456,1164],[1513,1162],
+  [1502,1217],[1479,1239],[1333,1235],[1327,1215]
+];
+/* 荷塘月色（北部） */
+const HETANG_PX = [
+  [600,165],[625,156],[664,165],[680,165],[666,179],[669,204],[682,215],[774,215],
+  [763,220],[657,219],[655,196],[637,192],[631,217],[585,219],[599,188]
+];
+/* 世界坐标水体（湖 / 岛 / 各水面） */
+const LAKE_W   = polyPx(LAKE_PX);
+const ISLAND_W = polyPx(DRAGON_ISLAND_PX);
+const WATERS_W = [LAKE_W, polyPx(BEIHU_MAIN_PX), polyPx(BEIHU_WEST_PX),
+                  polyPx(STREAM_PX), polyPx(SE_POND_PX), polyPx(HETANG_PX)];
+
+/* ---------------- 广场 / 铺装（px 包围盒） ---------------- */
+const PLAZA = {
+  houde:    [516,1020,763,1164],   // 厚德广场
+  konglong: [575,860,756,901],     // 孔苑广场（图书馆与湖之间）
+  libWest:  [517,765,599,914],     // 图书馆西侧铺装
+  dianji:   [570,665,809,716],     // 奠基广场（体育馆南侧）
+  gateIn:   [566,1231,716,1349]    // 南门内广场
+};
+const FLAG_PX = {cx:640, cy:1092, w:25, d:19};        // 升旗台
+const CONFUCIUS_PX = {cx:639, cy:1036, r:27};          // 孔子像圆形广场
+
+/* ---------------- 道路（px 中心线折线 + 路宽 px） ---------------- */
+const ROADS = {
+  longting:  {pts:[[20,1414],[1900,1414]], w:53, off:1},                    // 龙亭路（校外南侧）
+  lifu:      {pts:[[70,120],[70,1400]], w:50, off:1},                       // 利福路（校外西侧）
+  longgang:  {pts:[[1766,200],[1750,300],[1719,500],[1688,700],[1660,900],[1630,1100],[1591,1350]], w:52, off:1}, // 龙岗大道（校外东侧，斜向）
+  nanhu:     {pts:[[345,1203],[991,1203]], w:30},                           // 南湖路
+  youlin:    {pts:[[470,747],[1010,747]], w:15},                            // 有邻路
+  beihu:     {pts:[[430,251],[1460,251]], w:38},                            // 北湖路
+  guigu:     {pts:[[327,600],[327,1180]], w:35},                            // 硅谷大道
+  dadao:     {pts:[[984,760],[1013,900],[1040,1000],[1038,1090]], w:45},    // 大道（斜向）
+  wenjiao:   {pts:[[972,450],[972,690]], w:37},                             // 文教路
+  fengqi:    {pts:[[1205,280],[1205,790]], w:32},                           // 风起路
+  wuhuan:    {pts:[[380,551],[980,551]], w:17},                             // 五环路
+  ziqiang:   {pts:[[604,330],[604,500]], w:9}                               // 自强路
+};
+
+/* ---------------- 校园用地边界（px，顺时针） ---------------- */
+const CAMPUS_PX = [
+  [100,157],[1580,157],[1580,275],[1432,285],[1543,750],[1084,900],[1104,990],
+  [1509,1080],[1669,1095],[1629,1350],[1629,1382],[100,1382]
+];
+const CAMPUS_W = polyPx(CAMPUS_PX);
+
+/* ---------------- 青秀风雨桥 ----------------
+   三个亭：① [765,856,791,880] ② [794,858,820,880] ③ [828,860,850,880]
+   西端 (765,868) 接西岸 → 东端 (850,870) 接盘龙树小岛；桥为东西走向
+   岛东侧另有棕色小径 (878,844)→(948,816) 通向东北岸
+   实测：主桥长 45 m、廊亭高 12 m、桥面宽 6 m */
+
+/* ---------------- 网格变换工具 ----------------
+   swapXZ：交换每个顶点的 x/z（把沿 Z 轴的模型转为沿 X 轴）。
+   坐标交换是镜像变换（行列式 -1）会使法线翻向内侧，
+   因此同时反转每个面的顶点绕序，把法线翻回朝外。 */
+function swapXZ(m){
+  m.verts = m.verts.map(v=>[v[2], v[1], v[0]]);
+  m.faces.forEach(f=>{ f.v.reverse(); });
+  return m;
+}
+/* moveMesh：整体平移（dx, dz），y 不变 */
+function moveMesh(m, dx, dz){
+  m.verts.forEach(v=>{ v[0]+=dx; v[2]+=dz; });
+  return m;
+}
+
+/* ---------------- 基础向量运算（与 index.html 相同） ---------------- */
+const sub  = (a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const cross= (a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const dot  = (a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const nrm  = a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l];};
+const clamp= (v,a,b)=>v<a?a:v>b?b:v;
+
+/* ---------------- 场景数据结构（与 index.html 相同） ---------------- */
+function newMesh(){ const m={verts:[],faces:[],parts:[]}; return m; }
+function vert(m,p){ m.verts.push(p); return m.verts.length-1; }
+function face(m,idx,color,type,extra){ m.faces.push({v:idx,c:color,t:type||'plain',x:extra}); }
+let _pStart = 0, _vStart = 0;
+function partBegin(m){ _pStart = m.faces.length; _vStart = m.verts.length; }
+function partEnd(m){
+  if(m.faces.length <= _pStart) return;
+  let x1=1e9,y1=1e9,z1=1e9,x2=-1e9,y2=-1e9,z2=-1e9;
+  for(let i=_vStart;i<m.verts.length;i++){
+    const v = m.verts[i];
+    if(v[0]<x1)x1=v[0]; if(v[0]>x2)x2=v[0];
+    if(v[1]<y1)y1=v[1]; if(v[1]>y2)y2=v[1];
+    if(v[2]<z1)z1=v[2]; if(v[2]>z2)z2=v[2];
+  }
+  if(x1>x2){ x1=x2=0; y1=y2=0; z1=z2=0; }
+  const id = m.parts.length;
+  m.parts.push({ c:[(x1+x2)/2,(y1+y2)/2,(z1+z2)/2], b:[x1,y1,z1,x2,y2,z2] });
+  for(let i=_pStart;i<m.faces.length;i++) m.faces[i].g = id;
+}
+
+/* 长方体（WebGL 有深度缓冲，不再需要 SEG_MAX 切段，但切段无害且
+   能让 UV 平铺更均匀，故保留） */
+const SEG_MAX = 8;
+function addBox(m,x1,x2,y1,y2,z1,z2,color,type){
+  if(x2<x1){const t=x1;x1=x2;x2=t;} if(y2<y1){const t=y1;y1=y2;y2=t;} if(z2<z1){const t=z1;z1=z2;z2=t;}
+  const textured = (type==='plaque'||type==='flagtex'||type==='lattice'||type==='carve'||type==='dragon'||type==='blue');
+  if(!textured && x2-x1 > SEG_MAX){
+    const n = Math.ceil((x2-x1)/SEG_MAX), st = (x2-x1)/n;
+    for(let i=0;i<n;i++) addBox(m, x1+i*st, x1+(i+1)*st, y1,y2, z1,z2, color,type);
+    return;
+  }
+  if(!textured && z2-z1 > SEG_MAX){
+    const n = Math.ceil((z2-z1)/SEG_MAX), st = (z2-z1)/n;
+    for(let i=0;i<n;i++) addBox(m, x1,x2, y1,y2, z1+i*st, z1+(i+1)*st, color,type);
+    return;
+  }
+  partBegin(m);
+  const b = m.verts.length;
+  m.verts.push([x1,y1,z1],[x2,y1,z1],[x2,y1,z2],[x1,y1,z2]);   // 0-3 底
+  m.verts.push([x1,y2,z1],[x2,y2,z1],[x2,y2,z2],[x1,y2,z2]);   // 4-7 顶
+  face(m,[b+3,b+2,b+6,b+7],color,type);   // 前 +z
+  face(m,[b+1,b+0,b+4,b+5],color,type);   // 后 -z
+  face(m,[b+0,b+3,b+7,b+4],color,type);   // 左 -x
+  face(m,[b+2,b+1,b+5,b+6],color,type);   // 右 +x
+  face(m,[b+7,b+6,b+5,b+4],color,type);   // 顶 +y
+  face(m,[b+0,b+1,b+2,b+3],color,type);   // 底 -y
+  partEnd(m);
+}
+
+/* 四坡屋顶（庑殿顶） */
+function addRoof(m,x1,x2,z1,z2,yb,yr,ridgeLen,color,type){
+  const zc=(z1+z2)/2, r=(x2-x1-ridgeLen)/2;
+  partBegin(m);
+  const b=m.verts.length;
+  m.verts.push([x1,yb,z1],[x2,yb,z1],[x2,yb,z2],[x1,yb,z2]);
+  m.verts.push([x1+r,yr,zc],[x2-r,yr,zc]);
+  face(m,[b+3,b+2,b+5,b+4],color,type);
+  face(m,[b+1,b+0,b+4,b+5],color,type);
+  face(m,[b+0,b+3,b+4],color,type);
+  face(m,[b+2,b+1,b+5],color,type);
+  partEnd(m);
+}
+
+/* 两段折线坡屋顶（中式举折：上陡下缓） */
+function addRoofCurved(m,x1,x2,z1,z2,yb,ym,yr,ridgeLen,color,type){
+  const zc=(z1+z2)/2;
+  const hd=(x2-x1-ridgeLen)/2, vd=(z2-z1)/2;
+  const inx=hd*0.65, inz=vd*0.65;
+  partBegin(m);
+  const b=m.verts.length;
+  m.verts.push([x1,yb,z1],[x2,yb,z1],[x2,yb,z2],[x1,yb,z2]);
+  m.verts.push([x1+inx,ym,z1+inz],[x2-inx,ym,z1+inz],[x2-inx,ym,z2-inz],[x1+inx,ym,z2-inz]);
+  m.verts.push([(x1+x2)/2-ridgeLen/2,yr,zc],[(x1+x2)/2+ridgeLen/2,yr,zc]);
+  face(m,[b+3,b+2,b+6,b+7],color,type);
+  face(m,[b+7,b+6,b+9,b+8],color,type);
+  face(m,[b+1,b+0,b+4,b+5],color,type);
+  face(m,[b+5,b+4,b+8,b+9],color,type);
+  face(m,[b+0,b+3,b+7,b+4],color,type);
+  face(m,[b+4,b+7,b+8],color,type);
+  face(m,[b+2,b+1,b+5,b+6],color,type);
+  face(m,[b+6,b+5,b+9],color,type);
+  partEnd(m);
+}
+
+/* 不规则多面体（景石） */
+function addRock(m,cx,cz,baseY,rx,ry,rz,color){
+  partBegin(m);
+  const n=7, pts=[];
+  for(let i=0;i<n;i++){
+    const a=i/n*Math.PI*2;
+    pts.push([cx+Math.cos(a)*rx*(0.72+Math.random()*0.5), baseY+ry*(0.55+Math.random()*0.5), cz+Math.sin(a)*rz*(0.72+Math.random()*0.5)]);
+  }
+  const top=[cx, baseY+ry*1.3, cz];
+  const bot=[cx, baseY, cz];
+  const ti=vert(m,top), bi=vert(m,bot);
+  const pi=pts.map(p=>vert(m,p));
+  for(let i=0;i<n;i++){ const j=(i+1)%n; face(m,[pi[i],pi[j],ti],color,'rock'); face(m,[pi[j],pi[i],bi],color,'rock'); }
+  partEnd(m);
+}
+
+/* 攒尖顶（四角锥） */
+function addPyramid(m,x1,x2,z1,z2,yb,yr,color,type){
+  if(x2<x1){const t=x1;x1=x2;x2=t;} if(z2<z1){const t=z1;z1=z2;z2=t;}
+  partBegin(m);
+  const b=m.verts.length;
+  m.verts.push([x1,yb,z1],[x2,yb,z1],[x2,yb,z2],[x1,yb,z2]);
+  const a=vert(m,[(x1+x2)/2,yr,(z1+z2)/2]);
+  face(m,[b+3,b+2,a],color,type);
+  face(m,[b+2,b+1,a],color,type);
+  face(m,[b+1,b+0,a],color,type);
+  face(m,[b+0,b+3,a],color,type);
+  partEnd(m);
+}
+
+/* 攒尖顶的腰檐（四棱台，用于重檐） */
+function addFrustumRoof(m,x1,x2,z1,z2,yb,yt,ts,color,type){
+  if(x2<x1){const t=x1;x1=x2;x2=t;} if(z2<z1){const t=z1;z1=z2;z2=t;}
+  const cx=(x1+x2)/2, cz=(z1+z2)/2;
+  const hx=(x2-x1)/2*ts, hz=(z2-z1)/2*ts;
+  partBegin(m);
+  const b=m.verts.length;
+  m.verts.push([x1,yb,z1],[x2,yb,z1],[x2,yb,z2],[x1,yb,z2]);
+  m.verts.push([cx-hx,yt,cz-hz],[cx+hx,yt,cz-hz],[cx+hx,yt,cz+hz],[cx-hx,yt,cz+hz]);
+  face(m,[b+3,b+2,b+6,b+7],color,type);
+  face(m,[b+1,b+0,b+4,b+5],color,type);
+  face(m,[b+0,b+3,b+7,b+4],color,type);
+  face(m,[b+2,b+1,b+5,b+6],color,type);
+  face(m,[b+7,b+6,b+5,b+4],color,type);
+  partEnd(m);
+}
+
+/* 屋脊沿 Z 轴的两段折坡屋顶（风雨桥长廊） */
+function addRoofCurvedZ(m,x1,x2,z1,z2,yb,ym,yr,ridgeLen,color,type){
+  if(x2<x1){const t=x1;x1=x2;x2=t;} if(z2<z1){const t=z1;z1=z2;z2=t;}
+  const xc=(x1+x2)/2, zc=(z1+z2)/2;
+  const hd=(x2-x1)/2, vd=(z2-z1-ridgeLen)/2;
+  const dx=hd*0.62, dz=vd*0.62;
+  partBegin(m);
+  const b=m.verts.length;
+  m.verts.push([x1,yb,z1],[x2,yb,z1],[x2,yb,z2],[x1,yb,z2]);
+  m.verts.push([x1+dx,ym,z1+dz],[x2-dx,ym,z1+dz],[x2-dx,ym,z2-dz],[x1+dx,ym,z2-dz]);
+  m.verts.push([xc,yr,zc-ridgeLen/2],[xc,yr,zc+ridgeLen/2]);
+  face(m,[b+0,b+3,b+7,b+4],color,type);
+  face(m,[b+4,b+7,b+9,b+8],color,type);
+  face(m,[b+2,b+1,b+5,b+6],color,type);
+  face(m,[b+6,b+5,b+8,b+9],color,type);
+  face(m,[b+1,b+0,b+4],color,type);
+  face(m,[b+5,b+4,b+8],color,type);
+  face(m,[b+3,b+2,b+6],color,type);
+  face(m,[b+7,b+6,b+9],color,type);
+  partEnd(m);
+}
+
+/* ============================================================
+   调色板（与 index.html 相同）
+   ============================================================ */
+const COL = {
+  stone:   '#d9d5c9', stone2:  '#cdc9bd', base:    '#bab6ac', wain:    '#dcd8ce',
+  gold:    '#c9a24a', gold2:   '#dcb75f', blue:    '#26569a',
+  tile:    '#94a4ae', tile2:   '#7c8c96', ridge:   '#6b7b85',
+  white:   '#eae7df', frame:   '#b9b6ae', inner:   '#3a4a52',
+  green:   '#6d9153', ground:  '#cfccc4', rock:    '#ab9c86',
+  granite: '#cbc6b8', redstone:'#b1553f',
+  wood:    '#8a5f3c', wood2:   '#a5825a', tileB:   '#8a969e', water:   '#4b7d80'
+};
+
+/* ============================================================
+   中轴建筑（几何全部原样移植自 index.html）
+   ============================================================ */
+function buildGate(){
+  const m = newMesh();
+  addBox(m, -31,31, 0,0.6, -5.8,5.8, COL.base, 'stone');
+  for(let i=0;i<3;i++) addBox(m, -11,11, 0.1*(i+1), 0.1*(i+2), 5.8+i*0.6, 6.6+i*0.6, COL.wain, 'plain');
+  addBox(m, -28,-22, 0.6,10.3, -3.5,3.5, COL.stone, 'stone');
+  addBox(m,  22, 28, 0.6,10.3, -3.5,3.5, COL.stone, 'stone');
+  const cols = [[-22,-18.5],[-10.5,-7],[7,10.5],[18.5,22]];
+  cols.forEach(function(c){ addBox(m, c[0],c[1], 0.6,10.3, -3.7,3.7, COL.stone, 'stone'); });
+  addBox(m, -7,7, 9.7,10.3, -3.5,3.5, COL.stone2, 'stone');
+  addBox(m, -18.5,-10.5, 8.7,10.3, -3.5,3.5, COL.stone2, 'stone');
+  addBox(m,  10.5,18.5, 8.7,10.3, -3.5,3.5, COL.stone2, 'stone');
+  addBox(m, -7,7, 9.5,9.7, -3.42,3.42, COL.inner, 'plain');
+  addBox(m, -18.5,-10.5, 8.5,8.7, -3.42,3.42, COL.inner, 'plain');
+  addBox(m,  10.5,18.5, 8.5,8.7, -3.42,3.42, COL.inner, 'plain');
+  [[3.44,3.64],[-3.64,-3.44]].forEach(function(z){
+    addBox(m, -7.45,7.45, 9.02,9.62, z[0],z[1], COL.gold, 'gold');
+    addBox(m, -18.95,-10.05, 8.02,8.62, z[0],z[1], COL.gold, 'gold');
+    addBox(m,  10.05,18.95, 8.02,8.62, z[0],z[1], COL.gold, 'gold');
+  });
+  [[-20.25],[-8.75],[8.75],[20.25]].forEach(function(c){
+    addBox(m, c[0]-0.78,c[0]+0.78, 1.1,8.9,  3.64,3.86, COL.gold2, 'carve');
+    addBox(m, c[0]-0.78,c[0]+0.78, 1.1,8.9, -3.86,-3.64, COL.gold2, 'carve');
+  });
+  for(let i=0;i<14;i++){
+    const x1 = -28 + i*4;
+    addBox(m, x1, x1+4, 10.3,14.15, -3.9,3.9, COL.stone2, 'stone');
+  }
+  const FZ = 3.9, BZ = -3.9, FX = 28, IN = 0.05;
+  function band(y1,y2,dep,color,type,side,z1,z2){
+    if(side==='f') addBox(m, z1!==undefined?z1:-FX, z2!==undefined?z2:FX, y1,y2, FZ-IN, FZ+dep, color, type);
+    if(side==='b') addBox(m, z1!==undefined?z1:-FX, z2!==undefined?z2:FX, y1,y2, BZ-dep, BZ+IN, color, type);
+    if(side==='l') addBox(m, -FX-dep, -FX+IN, y1,y2, -3.85,3.85, color, type);
+    if(side==='r') addBox(m,  FX-IN,  FX+dep, y1,y2, -3.85,3.85, color, type);
+  }
+  band(10.34,11.32, 0.14, COL.white, 'lattice', 'b');
+  band(10.34,11.32, 0.14, COL.white, 'lattice', 'l');
+  band(10.34,11.32, 0.14, COL.white, 'lattice', 'r');
+  band(10.34,11.32, 0.14, COL.white, 'lattice', 'f', -FX, -7.35);
+  band(10.34,11.32, 0.14, COL.white, 'lattice', 'f',  7.35, FX);
+  for(let x=-27.4; x<=27.4; x+=2.6){
+    if(Math.abs(x) < 7.6) continue;
+    addBox(m, x-0.6,x+0.6, 11.32,12.45, FZ-IN, FZ+0.50, COL.gold, 'gold');
+    addBox(m, x-0.6,x+0.6, 11.32,12.45, BZ-0.50, BZ+IN, COL.gold, 'gold');
+  }
+  [-2.4,0,2.4].forEach(function(cz){
+    addBox(m, -FX-0.50,-FX+IN, 11.32,12.45, cz-0.62,cz+0.62, COL.gold, 'gold');
+    addBox(m,  FX-IN,  FX+0.50, 11.32,12.45, cz-0.62,cz+0.62, COL.gold, 'gold');
+  });
+  addBox(m, -28.35,-7.35, 12.45,14.15, FZ-IN, FZ+0.22, COL.blue, 'blue');
+  addBox(m,  7.35, 28.35, 12.45,14.15, FZ-IN, FZ+0.22, COL.blue, 'blue');
+  addBox(m, -28.35, 28.35, 12.45,14.15, BZ-0.22, BZ+IN, COL.blue, 'blue');
+  addBox(m, -28.35,-27.95, 12.45,14.15, -3.85,3.85, COL.blue, 'blue');
+  addBox(m,  27.95, 28.35, 12.45,14.15, -3.85,3.85, COL.blue, 'blue');
+  [-24.4,-18.3,-12.2,12.2,18.3,24.4].forEach(function(cx){
+    addBox(m, cx-2.5,cx+2.5, 12.6,14.0, FZ+0.22, FZ+0.30, COL.gold2, 'dragon');
+    addBox(m, cx-2.5,cx+2.5, 12.6,14.0, BZ-0.30, BZ-0.22, COL.gold2, 'dragon');
+  });
+  addBox(m, -2.5,2.5, 12.6,14.0, BZ-0.30, BZ-0.22, COL.gold2, 'dragon');
+  addBox(m, -7.35,7.35, 10.34,14.15, FZ-IN, FZ+0.30, COL.gold, 'plain');
+  addBox(m, -6.9,6.9, 10.7,13.9, FZ+0.24, FZ+0.36, '#123a73', 'plaque');
+  addBox(m, -35.2,35.2, 14.15,14.70, -7.15,7.15, '#4a545c', 'soffit');
+  addRoofCurved(m, -35.5,35.5, -7.6,7.6, 14.70,17.95,21.2, 46, COL.tile, 'roof');
+  addBox(m, -35.9,35.9, 13.95,14.85, 7.2,7.8, '#67777f', 'plain');
+  addBox(m, -35.9,35.9, 13.95,14.85, -7.8,-7.2, '#67777f', 'plain');
+  addBox(m, -35.9,-35.3, 13.95,14.85, -7.6,7.6, '#67777f', 'plain');
+  addBox(m,  35.3, 35.9, 13.95,14.85, -7.6,7.6, '#67777f', 'plain');
+  addBox(m, -23.2,23.2, 21.05,21.75, -0.75,0.75, '#5f6f79', 'ridge');
+  addBox(m, -24.1,-23.2, 21.05,21.85, -0.55,0.55, '#5f6f79', 'ridge');
+  addBox(m,  23.2, 24.1, 21.05,21.85, -0.55,0.55, '#5f6f79', 'ridge');
+  [[-1,1],[1,1],[-1,-1],[1,-1]].forEach(function(s){
+    const sx=s[0], sz=s[1];
+    addBox(m, sx*35.25, sx*34.4, 14.70, 15.28, sz*7.12, sz*6.5, COL.tile2, 'plain');
+  });
+  return m;
+}
+
+function buildLibrary(){
+  const m = newMesh();
+  const z = -246, w = 23, d = 15;
+  addBox(m, -w-8, w+8, -0.1,1.8, z-d-8, z+d+7, '#c6c2b6', 'stone');
+  addBox(m, -w, w, 1.8,35.2, z-d, z+d, '#d8d6cf', 'wall');
+  for(let i=-5;i<=5;i++) addBox(m, i*4.0-1.05, i*4.0+1.05, 3.4,33.6, z+d, z+d+0.22, '#5d8090', 'plain');
+  addBox(m, -9.5, 9.5, 1.8,24, z+d, z+d+2.6, '#93b2be', 'wall');
+  addBox(m, -6.2, 6.2, 1.8,9.2, z+d+2.6, z+d+3.3, '#e6e4dc', 'plain');
+  for(let i=0;i<4;i++) addBox(m, -10,10, 1.8-(i+1)*0.4, 1.8-i*0.4, z+d+3.3+i*0.8, z+d+4.1+i*0.8, '#cfcabe', 'plain');
+  addBox(m, -w-16, -w-1.5, 1.8,21, z-d+4, z+d-3, '#cfccc3', 'wall');
+  addBox(m,  w+1.5, w+16, 1.8,21, z-d+4, z+d-3, '#cfccc3', 'wall');
+  for(let i=0;i<4;i++){
+    addBox(m, -w-14+i*3.4, -w-13.2+i*3.4, 4.5,19.2, z+d-3, z+d-2.78, '#6b8894', 'plain');
+    addBox(m,  w+13.2+i*3.4, w+14+i*3.4, 4.5,19.2, z+d-3, z+d-2.78, '#6b8894', 'plain');
+  }
+  addBox(m, -w-2.8, w+2.8, 34.6,35.4, z-d-2.8, z+d+2.8, '#6f7f89', 'plain');
+  addRoofCurved(m, -w-2.8, w+2.8, z-d-2.8, z+d+2.8, 35.4, 38.6, 41.8, 32, '#83949e', 'roof');
+  addBox(m, -16,16, 41.4,42.1, z-0.9, z+0.9, '#65757f', 'ridge');
+  return m;
+}
+
+function buildFlag(){
+  const m = newMesh();
+  const z = -58;
+  addBox(m, -13.6,13.6, 0,0.32, z-9.6, z+9.6, '#cbc5b6', 'stone');
+  addBox(m, -12.0,12.0, 0.32,0.64, z-8.0, z+8.0, '#d3cdbe', 'stone');
+  addBox(m, -10.4,10.4, 0.64,0.98, z-6.4, z+6.4, COL.redstone, 'stone');
+  addBox(m, -10.8,10.8, 0.98,1.12, z-6.8, z+6.8, '#c05a43', 'stone');
+  addBox(m, -1.4,1.4, 1.12,1.78, z-1.4, z+1.4, '#cfc9ba', 'stone');
+  addBox(m, -0.95,0.95, 1.78,1.98, z-0.95, z+0.95, '#b8b2a4', 'plain');
+  addBox(m, -0.17,0.17, 1.98,19.4, z-0.17, z+0.17, '#f2efe7', 'plain');
+  addBox(m, -0.29,0.29, 19.4,19.85, z-0.29, z+0.29, '#d9b45c', 'gold');
+  const yb=15.55, yt=19.05, x0=0.22, x1=6.0, N=5;
+  for(let i=0;i<N;i++){
+    const t0=i/N, t1=(i+1)/N;
+    const xa=x0+(x1-x0)*t0, xb=x0+(x1-x0)*t1;
+    const za=0.62*Math.sin(t0*5.2)*t0*t0, zb=0.62*Math.sin(t1*5.2)*t1*t1;
+    const b=m.verts.length;
+    m.verts.push([xa,yb,z+za],[xb,yb,z+zb],[xb,yt,z+zb],[xa,yt,z+za]);
+    face(m,[b,b+1,b+2,b+3], '#c8302a', 'flagtex', [t0,1, t1,1, t1,0, t0,0]);
+    const c=m.verts.length;
+    m.verts.push([xa,yb,z+za-0.035],[xb,yb,z+zb-0.035],[xb,yt,z+zb-0.035],[xa,yt,z+za-0.035]);
+    face(m,[c+3,c+2,c+1,c], '#b02a25', 'plain');
+  }
+  return m;
+}
+
+function buildBridge(){
+  const m = newMesh();
+  const cz = -152, x1 = 110.6, x2 = 118.6;
+  const pxc = (x1+x2)/2;
+  addBox(m, x1-1.6, x2+1.6, 0,1.95, cz+24, cz+29, '#bcb6a7', 'stone');
+  addBox(m, x1-1.6, x2+1.6, 0,1.95, cz-29, cz-24, '#bcb6a7', 'stone');
+  addBox(m, x1+0.5, x2-0.5, 0,1.7, cz-20, cz-16, '#b3ad9e', 'stone');
+  addBox(m, x1+0.5, x2-0.5, 0,1.7, cz+16, cz+20, '#b3ad9e', 'stone');
+  addBox(m, x1, x2, 1.6,2.06, cz-24, cz-8, COL.wood2, 'plain');
+  addBox(m, x1, x2, 1.78,2.24, cz-8, cz+8, COL.wood2, 'plain');
+  addBox(m, x1, x2, 1.6,2.06, cz+8, cz+24, COL.wood2, 'plain');
+  const colx=[x1+0.6, x2-0.6];
+  [-21,-10.5,0,10.5,21].forEach(function(dz){
+    colx.forEach(function(x){ addBox(m, x-0.18,x+0.18, 2.06,6.4, cz+dz-0.18,cz+dz+0.18, COL.wood, 'plain'); });
+  });
+  colx.forEach(function(x){
+    addBox(m, x-0.14,x+0.14, 2.06,3.30, cz-24, cz+24, COL.wood, 'plain');
+    addBox(m, x-0.10,x+0.10, 4.35,4.75, cz-24, cz+24, COL.wood, 'plain');
+  });
+  addRoofCurvedZ(m, x1-1.9, x2+1.9, cz-25, cz-8.0, 6.4, 7.5, 8.6, 12, COL.tileB, 'roof');
+  addRoofCurvedZ(m, x1-1.9, x2+1.9, cz+8.0, cz+25, 6.4, 7.5, 8.6, 12, COL.tileB, 'roof');
+  const px1=x1+0.6, px2=x2-0.6;
+  [[-1,-1],[1,-1],[1,1],[-1,1]].forEach(function(s){
+    const cx = s[0]<0 ? px1 : px2, pz = cz + s[1]*5.2;
+    addBox(m, cx-0.26,cx+0.26, 2.24,8.4, pz-0.26,pz+0.26, COL.wood, 'plain');
+  });
+  addBox(m, px1,px2, 2.24,3.5, cz-5.5, cz-5.2, COL.wood2, 'plain');
+  addBox(m, px1,px2, 2.24,3.5, cz+5.2, cz+5.5, COL.wood2, 'plain');
+  addBox(m, px1-2.6, px2+2.6, 8.15,8.55, cz-7.8, cz+7.8, '#6f7b83', 'plain');
+  addFrustumRoof(m, px1-2.6, px2+2.6, cz-7.8, cz+7.8, 8.55, 9.9, 0.62, COL.tileB, 'roof');
+  addBox(m, pxc-2.9, pxc+2.9, 9.8,11.2, cz-3.6, cz+3.6, COL.wood2, 'plain');
+  addBox(m, pxc-3.2, pxc+3.2, 11.2,11.55, cz-3.9, cz+3.9, '#6f7b83', 'plain');
+  addFrustumRoof(m, pxc-3.2, pxc+3.2, cz-3.9, cz+3.9, 11.55, 12.6, 0.55, COL.tileB, 'roof');
+  addBox(m, pxc-1.9, pxc+1.9, 12.5,13.4, cz-2.4, cz+2.4, COL.wood2, 'plain');
+  addPyramid(m, pxc-3.3, pxc+3.3, cz-3.7, cz+3.7, 13.4,15.0, COL.tileB, 'roof');
+  addBox(m, pxc-0.24, pxc+0.24, 15.0,15.9, cz-0.24, cz+0.24, COL.gold, 'gold');
+  [-20,-11,11,20].forEach(function(dz){
+    addBox(m, pxc-0.34, pxc+0.34, 5.35,6.05, cz+dz-0.34, cz+dz+0.34, '#c0392b', 'plain');
+  });
+  addBox(m, x1-2.6, x2+2.6, 0,1.05, cz+25, cz+28, '#bcb6a7', 'stone');
+  addBox(m, x1-2.6, x2+2.6, 0,1.05, cz-28, cz-25, '#bcb6a7', 'stone');
+  return m;
+}
+
+/* ============================================================
+   地面层：多边形地形（草坪/广场/道路/湖面），y 为微小抬升量，
+   避免 WebGL 下的共面闪烁（z-fighting）
+   ============================================================ */
+const TERRAIN = [];
+function ground(poly,c1,c2,kind,y){ TERRAIN.push({poly:poly,c1:c1,c2:c2,kind:kind||'plain',y:y||0}); }
+function rect(x1,z1,x2,z2){ return [[x1,z1],[x2,z1],[x2,z2],[x1,z2]]; }
+
+/* 道路中心线折线 + 路宽(px) → 世界坐标带状多边形（斜向路自动生成斜四边形） */
+function roadPoly(pts, wPx){
+  const P = pts.map(p=>[WX(p[0]), WZ(p[1])]);
+  const half = wPx*M_PER_PX/2, L=[], R=[];
+  for(let i=0;i<P.length;i++){
+    const a=P[Math.max(0,i-1)], b=P[Math.min(P.length-1,i+1)];
+    let dx=b[0]-a[0], dz=b[1]-a[1]; const l=Math.hypot(dx,dz)||1; dx/=l; dz/=l;
+    L.push([P[i][0]-dz*half, P[i][1]+dx*half]);   // 左侧偏移
+    R.push([P[i][0]+dz*half, P[i][1]-dx*half]);   // 右侧偏移
+  }
+  return L.concat(R.reverse());
+}
+/* 椭圆 / 圆多边形 */
+function ellipsePoly(cx,cz,rx,rz,n){
+  const c=[]; for(let i=0;i<n;i++){ const a=i/n*Math.PI*2; c.push([cx+Math.cos(a)*rx, cz+Math.sin(a)*rz]); } return c;
+}
+function circlePoly(cx,cz,r,n){ return ellipsePoly(cx,cz,r,r,n); }
+/* B 表包围盒 → 地面矩形多边形 */
+function bRect(key){ const r=rectPx(B[key][0],B[key][1],B[key][2],B[key][3]); return rect(r[0],r[1],r[2],r[3]); }
+/* 多边形形心 */
+function polyCentroid(poly){ let x=0,z=0; poly.forEach(p=>{x+=p[0];z+=p[1];}); return [x/poly.length, z/poly.length]; }
+
+function buildTerrain(){
+  /* ---- 校外浅灰绿平原 + 校园用地（多边形内草地） ---- */
+  ground(rect(-760,-1000,1000,300), '#d8d7c4', '#d8d7c4', 'plain', 0);      // 校外平原
+  ground(CAMPUS_W, '#74a860', '#6d9f58', 'grass', 0.015);                   // 校园用地边界内草地
+
+  /* ---- 道路：按中心线 + 路宽生成矩形 / 斜向四边形；y 逐条错开防共面闪烁 ---- */
+  let ry = 0.03;
+  for(const k in ROADS){
+    const rd = ROADS[k];
+    ground(roadPoly(rd.pts, rd.w), rd.off?'#b4b7b5':'#c8cac8', '#b4b7b5', 'road', ry);
+    ry += 0.004;
+  }
+
+  /* ---- 广场铺装 ---- */
+  for(const k in PLAZA){
+    const r = rectPx(PLAZA[k][0],PLAZA[k][1],PLAZA[k][2],PLAZA[k][3]);
+    ground(rect(r[0],r[1],r[2],r[3]), '#e6dfc0', '#ddd6b8', 'pave', 0.05);
+  }
+  /* 孔子像圆形广场：伸进湖里的陆地，高出水面 */
+  ground(circlePoly(WX(CONFUCIUS_PX.cx), WZ(CONFUCIUS_PX.cy), CONFUCIUS_PX.r*M_PER_PX, 28),
+         '#e6dfc0', '#ddd6b8', 'pave', 0.16);
+
+  /* ---- 水体：不孤湖 + 北湖 + 冲天溪 + 东南水面 + 荷塘 + 游泳池 + 活动中心南小水面 ---- */
+  WATERS_W.forEach(w=> ground(w, '#8bb0a8', '#39696d', 'water', 0.10));
+  ground(bRect('pool'), '#8bb0a8', '#39696d', 'water', 0.10);
+  (function(){ const r=rectPx(791,685,945,716);
+    ground(rect(r[0],r[1],r[2],r[3]), '#8bb0a8', '#39696d', 'water', 0.10); })();
+  /* 盘龙树小岛（陆地，高于水面） */
+  ground(ISLAND_W, '#79a860', '#6d9f58', 'grass', 0.18);
+
+  /* ---- 田径运动场：椭圆跑道环 + 内场草坪 ---- */
+  (function(){
+    const r = rectPx(B.track[0],B.track[1],B.track[2],B.track[3]);
+    const cx=(r[0]+r[2])/2, cz=(r[1]+r[3])/2, rx=(r[2]-r[0])/2, rz=(r[3]-r[1])/2;
+    ground(ellipsePoly(cx,cz,rx,rz,56), '#c2593f', '#b5503a', 'plain', 0.05);       // 红色跑道
+    ground(ellipsePoly(cx,cz,rx-8,rz-8,56), '#7e9a57', '#799552', 'grass', 0.07);   // 内场草坪
+    /* 西侧看台（竖长） */
+    const s = rectPx(B.stand[0],B.stand[1],B.stand[2],B.stand[3]);
+    const m = newMesh();
+    addBox(m, s[0],s[2], 0,6,   s[1],s[3], '#c6c2b6', 'stone');
+    addBox(m, s[0],s[2], 6,7.5, s[1],s[3], '#b9b5aa', 'plain');
+    /* 看台竖长：屋脊沿 Z 向 */
+    addRoofCurvedZ(m, s[0]-1,s[2]+1, s[1]-1,s[3]+1, 7.5, 8.8, 10, (s[3]-s[1])*0.85, '#87949c', 'roof');
+    MESHES.push({mesh:m, name:'田径场看台'});
+  })();
+
+  /* ---- 球类场地：按平面图色块画成红绿球场 ---- */
+  function court(key, outer, inner){
+    const r = rectPx(B[key][0],B[key][1],B[key][2],B[key][3]);
+    ground(rect(r[0],r[1],r[2],r[3]), outer, outer, 'plain', 0.06);
+    const ix1=r[0]+(r[2]-r[0])*0.14, ix2=r[2]-(r[2]-r[0])*0.14;
+    const iz1=r[1]+(r[3]-r[1])*0.14, iz2=r[3]-(r[3]-r[1])*0.14;
+    ground(rect(ix1,iz1,ix2,iz2), inner, inner, 'plain', 0.08);
+  }
+  court('soccer5',     '#d8c0a0', '#3f9e5f');
+  court('basketballN', '#d8c8b8', '#3f9e5f');
+  court('basketballW', '#c6b8a7', '#3f9e5f');
+  court('volleyball',  '#e8d0c0', '#c2593f');
+  court('tennis',      '#e8b8c8', '#2e8b57');
+}
+
+/* ---------- 行道树、湖畔垂柳（移植 + 扩展） ---------- */
+function treeAt(m,x,z,h,type){
+  const trunkH = h*0.38;
+  addBox(m, x-0.27,x+0.27, 0,trunkH, z-0.27,z+0.27, '#6d4b31', 'plain');
+  const cols = type==='cherry' ? ['#dd97aa','#cb7b93']
+             : type==='willow' ? ['#82a95c','#6f9a4f']
+             : ['#5d8c46','#4c7a39'];
+  const r0 = type==='willow' ? 3.4 : (type==='cherry' ? 2.6 : 3.1);
+  const L = 2;
+  for(let k=0;k<L;k++){
+    const rr = r0*(1-k*0.32);
+    const yy = trunkH + k*(h*0.20);
+    const dh = h*(type==='willow' ? 0.30 : 0.34)*(1-k*0.15);
+    const n=8, r1=[], r2=[];
+    for(let i=0;i<n;i++){
+      const a=i/n*Math.PI*2+k*0.4;
+      r1.push(vert(m,[x+Math.cos(a)*rr*(type==='willow'?1.16:1), yy, z+Math.sin(a)*rr]));
+      r2.push(vert(m,[x+Math.cos(a)*rr*0.76*(type==='willow'?1.16:1), yy+dh*0.55, z+Math.sin(a)*rr*0.76]));
+    }
+    const top=vert(m,[x,yy+dh,z]);
+    for(let i=0;i<n;i++){
+      const j=(i+1)%n;
+      face(m,[r1[j],r1[i],r2[i],r2[j]], cols[0], 'leaf');
+      face(m,[r2[j],r2[i],top], cols[1], 'leaf');
+    }
+  }
+}
+
+/* 点到折线段的最短距离（用于行道树避让路面） */
+function distToSeg(px,pz, ax,az, bx,bz){
+  const dx=bx-ax, dz=bz-az;
+  const l2=dx*dx+dz*dz;
+  let t = l2 ? ((px-ax)*dx+(pz-az)*dz)/l2 : 0;
+  t = clamp(t,0,1);
+  return Math.hypot(px-(ax+dx*t), pz-(az+dz*t));
+}
+function nearRoad(x,z,extra){
+  for(const k in ROADS){
+    const P=ROADS[k].pts, half=ROADS[k].w*M_PER_PX/2+(extra||0);
+    for(let i=0;i<P.length-1;i++){
+      if(distToSeg(x,z, WX(P[i][0]),WZ(P[i][1]), WX(P[i+1][0]),WZ(P[i+1][1])) < half) return true;
+    }
+  }
+  return false;
+}
+function inAnyWater(x,z){
+  for(const w of WATERS_W) if(pointInPoly(w,x,z)) return true;
+  return false;
+}
+function inAnyB(x,z,extra){
+  const e=extra||0;
+  for(const k in B){
+    const r=rectPx(B[k][0],B[k][1],B[k][2],B[k][3]);
+    if(x>r[0]-e && x<r[2]+e && z>r[1]-e && z<r[3]+e) return true;
+  }
+  return false;
+}
+
+function buildTrees(){
+  const m = newMesh();
+  let count = 0;
+  function put(x,z,h,t){ if(count>=400) return; count++; treeAt(m,x,z,h,t); }
+
+  /* ---- 沿真实道路两侧种行道树 ---- */
+  function roadTrees(key, spacing, off){
+    const rd=ROADS[key], P=rd.pts.map(p=>[WX(p[0]),WZ(p[1])]);
+    const half=rd.w*M_PER_PX/2+off;
+    for(let i=0;i<P.length-1;i++){
+      const a=P[i], b=P[i+1], len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      if(len<1) continue;
+      const n=Math.max(1,Math.round(len/spacing));
+      const dx=(b[0]-a[0])/len, dz=(b[1]-a[1])/len;
+      for(let s=0;s<n;s++){
+        const t=(s+0.5)/n, x=a[0]+(b[0]-a[0])*t, z=a[1]+(b[1]-a[1])*t;
+        put(x-dz*half, z+dx*half, 8+((s+i)%3)*1.2, 'round');
+        put(x+dz*half, z-dx*half, 8+((s+i+1)%3)*1.2, 'round');
+      }
+    }
+  }
+  ['guigu','nanhu','youlin','beihu','dadao','wenjiao','fengqi'].forEach(k=>roadTrees(k, 26, 3));
+
+  /* ---- 环湖垂柳（隔一个轮廓点种一棵） ---- */
+  const lc = polyCentroid(LAKE_W);
+  LAKE_W.forEach(function(p,i){
+    if(i%2) return;
+    put(lc[0]+(p[0]-lc[0])*1.10, lc[1]+(p[1]-lc[1])*1.10, 9.5, 'willow');
+  });
+
+  /* ---- 热带雨林（湖西岸 px [545,1010,570,1070]） ---- */
+  (function(){
+    const r=rectPx(545,1010,570,1070);
+    for(let i=0;i<18;i++){
+      const x=r[0]+((i%3)+0.5)/3*(r[2]-r[0]) + ((i*37)%7-3);
+      const z=r[1]+(Math.floor(i/3)+0.5)/6*(r[3]-r[1]) + ((i*53)%5-2);
+      put(x, z, 10+(i%4), i%3 ? 'round' : 'willow');
+    }
+  })();
+
+  /* ---- 绿地散点：确定性伪随机 + 拒绝采样（避开水体/建筑/道路） ---- */
+  let seed = 20251207;
+  function rnd(){ seed=(seed*1664525+1013904223)>>>0; return seed/4294967296; }
+  let tries = 0;
+  while(count<330 && tries<4000){
+    tries++;
+    const x=-380+rnd()*1150, z=-830+rnd()*1150;
+    if(!pointInPoly(CAMPUS_W,x,z)) continue;
+    if(inAnyWater(x,z)) continue;
+    if(inAnyB(x,z,3)) continue;
+    if(nearRoad(x,z,3)) continue;
+    put(x, z, 7+rnd()*5, rnd()<0.12 ? 'cherry' : 'round');
+  }
+  return m;
+}
+
+/* ---------- 景石「归」（南门内西侧）、路灯与道闸 ---------- */
+function buildProps(){
+  const m = newMesh();
+  /* 归石：世界坐标约 (-45,-14) */
+  addRock(m, -45, -14, 0.05, 5.6, 2.4, 3.1, COL.rock);
+  addBox(m, -50.4,-49.4, 0.05,0.62, -21,-20, '#b9b6ae', 'plain');
+  /* 南门道闸 */
+  [[-9,-3],[9,-3]].forEach(function(p){
+    addBox(m, p[0]-0.7,p[0]+0.7, 0,1.35, p[1]-0.5,p[1]+0.5, '#d8dde2', 'plain');
+  });
+  /* 路灯：沿南湖路 / 北湖路 / 风起路 / 硅谷大道单侧布置 */
+  function roadLamps(key, spacing, side){
+    const rd=ROADS[key], P=rd.pts.map(p=>[WX(p[0]),WZ(p[1])]);
+    const half=rd.w*M_PER_PX/2+1.5;
+    for(let i=0;i<P.length-1;i++){
+      const a=P[i], b=P[i+1], len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      if(len<1) continue;
+      const n=Math.max(1,Math.round(len/spacing));
+      const dx=(b[0]-a[0])/len, dz=(b[1]-a[1])/len;
+      for(let s=0;s<n;s++){
+        const t=(s+0.5)/n, x=a[0]+(b[0]-a[0])*t, z=a[1]+(b[1]-a[1])*t;
+        lampAt(m, x-dz*half*side, z+dx*half*side);
+      }
+    }
+  }
+  roadLamps('nanhu', 60, 1);
+  roadLamps('beihu', 80, -1);
+  roadLamps('fengqi', 70, 1);
+  roadLamps('guigu', 70, -1);
+  return m;
+}
+function lampAt(m,x,z){
+  addBox(m, x-0.13,x+0.13, 0,5.4, z-0.13,z+0.13, '#2c3238', 'plain');
+  addBox(m, x-0.42,x+0.42, 5.4,5.95, z-0.42,z+0.42, '#3a4046', 'plain');
+  addBox(m, x-0.34,x+0.34, 5.95,6.5, z-0.34,z+0.34, '#e8d8a8', 'plain');
+}
+
+/* ---------- 盘龙树（地标：不孤湖东北的盘龙树小岛中心） ---------- */
+function buildDragonTree(){
+  const m = newMesh();
+  const c = polyCentroid(ISLAND_W);
+  const x=c[0], z=c[1], y0=0.18;         // 岛面高程
+  addRock(m, x-4, z+3, y0, 2.2, 1.0, 1.6, COL.rock);
+  addRock(m, x+4, z-3, y0, 1.8, 0.8, 1.4, COL.rock);
+  treeAt(m, x, z, 15, 'round');          // 高大的榕树主体
+  addBox(m, x-1.4,x+1.4, y0,y0+0.5, z+4.6,z+5.2, '#b9b6ae', 'plain');  // 树牌基座
+  addBox(m, x-0.9,x+0.9, y0+0.5,y0+1.9, z+4.7,z+5.1, '#8a5f3c', 'plain');
+  return m;
+}
+
+/* ============================================================
+   按官方平面图 B 表生成全部校园建筑
+   墙身颜色 = 图例色与白色按 35%/65% 混合的浅色
+   ============================================================ */
+const MESHES = [];   // {mesh, name}：收集所有网格，统一转换进场景
+
+/* 图例色（取自平面图图注/色块采样） */
+const LEG = {
+  fuwen:    '#e3c020',   // 敷文园（黄）
+  nanguigu: '#e9aec6',   // 南硅谷（粉）
+  dorm:     '#b0825b',   // 学生宿舍（橙褐）
+  teacher:  '#cdc226',   // 教师宿舍（黄）
+  canteen:  '#d2933d',   // 食堂（橙）
+  lib:      '#b3418b',   // 图书馆（品红，外观沿用旧模型）
+  admin:    '#b0433c',   // 行政楼 / 综合楼（深红）
+  gong:     '#f2a83c'    // 新工科 / 新文科 / 东盟实验室（橙黄）
+};
+/* 与白色混合：t 为白色占比（图例色 35% + 白 65%） */
+function mixWhite(hex, t){
+  const c = new THREE.Color(hex);
+  c.lerp(new THREE.Color(0xffffff), t);
+  return '#'+c.getHexString();
+}
+
+/* 通用教学楼：台基 + facade 墙身 + 檐口 + 灰蓝庑殿顶 + 南面门厅 */
+function addTeaching(m, r, h, color){
+  const x1=r[0], z1=r[1], x2=r[2], z2=r[3];
+  const cx=(x1+x2)/2, cz=(z1+z2)/2, w=x2-x1;
+  const wall = mixWhite(color, 0.65);
+  addBox(m, x1,x2, 0,0.8, z1,z2, '#c6c2b6', 'stone');
+  addBox(m, x1,x2, 0.8,h, z1,z2, wall, 'facade');
+  addBox(m, x1-0.6,x2+0.6, h,h+0.9, z1-0.6,z2+0.6, '#b9b5aa', 'plain');
+  /* 屋脊沿长边：横长楼用庑殿顶（脊沿 X），竖长楼用脊沿 Z 的折坡顶 */
+  if(z2-z1 > x2-x1) addRoofCurvedZ(m, x1-1,x2+1, z1-1,z2+1, h+0.9, h+2.4, h+3.4, (z2-z1)*0.45, '#87949c', 'roof');
+  else              addRoof(m, x1-1,x2+1, z1-1,z2+1, h+0.9, h+3.4, w*0.45, '#87949c', 'roof');
+  addBox(m, cx-4.5,cx+4.5, 0.8,5.2, z2,z2+2.2, '#cfd9dc', 'wall');
+  addBox(m, cx-5.5,cx+5.5, 5.2,5.8, z2,z2+2.6, '#b9b5aa', 'plain');
+}
+
+/* 宿舍板楼：facade 墙身 + 平屋顶女儿墙 + 楼梯间 + 门厅 */
+function addDorm(m, r, h, color){
+  const x1=r[0], z1=r[1], x2=r[2], z2=r[3];
+  const cx=(x1+x2)/2;
+  const wall = mixWhite(color, 0.65);
+  addBox(m, x1,x2, 0,h, z1,z2, wall, 'facade');
+  addBox(m, x1-0.5,x2+0.5, h,h+0.8, z1-0.5,z2+0.5, '#b9b5aa', 'plain');
+  addBox(m, x1+2,x1+6, h+0.8,h+3.4, z1+2,z1+6, '#cfccc3', 'plain');       // 楼梯间
+  addBox(m, x2-6,x2-2, h+0.8,h+3.4, z1+2,z1+6, '#cfccc3', 'plain');
+  addBox(m, cx-3,cx+3, 0,3.2, z2,z2+1.6, '#cfd9dc', 'wall');              // 门厅
+}
+
+/* 大跨场馆：wall 墙身 + 大跨平顶 + 檐口 + 入口雨棚 */
+function addHall(m, r, h, color){
+  const x1=r[0], z1=r[1], x2=r[2], z2=r[3];
+  const cx=(x1+x2)/2;
+  const wall = mixWhite(color, 0.65);
+  addBox(m, x1,x2, 0,h, z1,z2, wall, 'wall');
+  addBox(m, x1-0.7,x2+0.7, h,h+1.0, z1-0.7,z2+0.7, '#b9b5aa', 'plain');
+  addBox(m, x1+1,x2-1, h+1.0,h+1.5, z1+1,z2-1, '#9aa2a6', 'plain');       // 屋面
+  addBox(m, cx-6,cx+6, 0,4.6, z2,z2+3.0, '#cfd9dc', 'wall');              // 入口雨棚
+  addBox(m, cx-7,cx+7, 4.6,5.2, z2,z2+3.4, '#b9b5aa', 'plain');
+}
+
+/* 低层长条楼：墙身 + 女儿墙 */
+function addLow(m, r, h, color){
+  const x1=r[0], z1=r[1], x2=r[2], z2=r[3];
+  const wall = mixWhite(color, 0.65);
+  addBox(m, x1,x2, 0,h, z1,z2, wall, 'facade');
+  addBox(m, x1-0.4,x2+0.4, h,h+0.7, z1-0.4,z2+0.4, '#b9b5aa', 'plain');
+}
+
+/* [B 表键, 生成器, 高度(m, 按层数估), 图例色] */
+const BUILD_DEF = [
+  /* 中轴两侧行政 / 综合（深红） */
+  ['admin','teach',26,LEG.admin], ['complex','teach',26,LEG.admin],
+  /* 敷文园教学楼群（黄，5~6 层） */
+  ['fuwenA','teach',24,LEG.fuwen], ['fuwenB','teach',22,LEG.fuwen],
+  ['fuwenC','teach',22,LEG.fuwen], ['fuwenD','teach',22,LEG.fuwen],
+  ['fuwenE','teach',22,LEG.fuwen], ['fuwenF','teach',22,LEG.fuwen],
+  /* 南硅谷（粉） */
+  ['nanguiguA','teach',22,LEG.nanguigu], ['nanguiguB','teach',22,LEG.nanguigu],
+  ['nanguiguC','teach',22,LEG.nanguigu], ['nanguiguD','teach',22,LEG.nanguigu],
+  ['nanguiguE','teach',22,LEG.nanguigu],
+  ['chuangye','low',10,'#d98ab4'],                       // 大学生创业园（竖长低层）
+  /* 西北教学 / 科研（橙黄） */
+  ['xinwenke','teach',24,LEG.gong], ['xingongke','teach',24,LEG.gong],
+  ['dongmeng','teach',22,LEG.gong], ['huada','teach',20,LEG.gong],
+  /* 体育场馆 */
+  ['training','hall',14,'#7787a0'], ['activity','hall',14,'#9f9bae'],
+  /* 北部场馆 / 服务 */
+  ['yingxiong','hall',12,'#aca12a'], ['zhizao','hall',16,'#aca02b'],
+  ['canteen2','hall',12,LEG.canteen], ['zhenlong','low',8,'#b6661e'],
+  ['aqi','low',8,'#b1631e'], ['foodstreet','low',6,'#b1631e'],
+  /* 卧龙岗学生宿舍（橙褐，6~7 层） */
+  ['wlg1','dorm',24,LEG.dorm], ['wlg2','dorm',24,LEG.dorm], ['wlg3','dorm',24,LEG.dorm],
+  ['wlg4','dorm',24,LEG.dorm], ['wlg5','dorm',24,LEG.dorm],
+  ['wlg6A','dorm',24,LEG.dorm], ['wlg6B','dorm',24,LEG.dorm],
+  ['wlg7','dorm',24,LEG.dorm], ['wlg8','dorm',24,LEG.dorm],
+  ['wlg9','dorm',24,LEG.dorm], ['wlg10','dorm',24,LEG.dorm],
+  ['wlg11','dorm',22,LEG.dorm], ['wlg12','dorm',22,LEG.dorm],
+  /* 食堂（2~3 层） */
+  ['canteen1','hall',12,LEG.canteen], ['canteen3','hall',12,LEG.canteen],
+  /* 东南 */
+  ['yanyi','hall',14,'#bfa0b9'], ['kinder','low',6,'#d4d276'],
+  /* 西席苑教师宿舍（黄，小楼） */
+  ['xixi1','dorm',18,LEG.teacher], ['xixi2','dorm',18,LEG.teacher],
+  ['xixi3','dorm',18,LEG.teacher], ['xixi4','dorm',18,LEG.teacher],
+  ['xixi5','dorm',18,LEG.teacher], ['xixi6','dorm',18,LEG.teacher]
+];
+
+function buildCampusBuildings(){
+  const GEN = {teach:addTeaching, dorm:addDorm, hall:addHall, low:addLow};
+  const groups = {teach:newMesh(), dorm:newMesh(), hall:newMesh(), low:newMesh()};
+  BUILD_DEF.forEach(function(d){
+    const r = rectPx(B[d[0]][0],B[d[0]][1],B[d[0]][2],B[d[0]][3]);
+    GEN[d[1]](groups[d[1]], r, d[2], d[3]);
+  });
+  MESHES.push({mesh:groups.teach, name:'教学科研楼'});
+  MESHES.push({mesh:groups.dorm,  name:'宿舍楼'});
+  MESHES.push({mesh:groups.hall,  name:'场馆食堂'});
+  MESHES.push({mesh:groups.low,   name:'低层配套'});
+
+  /* ---- 孔子像：站在伸进湖里的圆形铺装广场中心 ---- */
+  const k = newMesh();
+  const kx=WX(CONFUCIUS_PX.cx), kz=WZ(CONFUCIUS_PX.cy), y0=0.16;
+  addBox(k, kx-3.2,kx+3.2, y0,y0+0.5, kz-3.2,kz+3.2, '#c6c2b6', 'stone');
+  addBox(k, kx-2.4,kx+2.4, y0+0.5,y0+1.0, kz-2.4,kz+2.4, '#d3cdbe', 'stone');
+  addBox(k, kx-1.7,kx+1.7, y0+1.0,y0+2.6, kz-1.7,kz+1.7, '#bab6ac', 'stone');
+  /* 石刻画像板（面向南） */
+  addBox(k, kx-1.3,kx+1.3, y0+2.6,y0+5.2, kz+1.7,kz+1.86, '#8a8f94', 'carve');
+  addBox(k, kx-1.5,kx+1.5, y0+5.2,y0+5.5, kz+1.62,kz+1.94, '#b9b5aa', 'plain');
+  MESHES.push({mesh:k, name:'孔子像'});
+}
+
+/* ============================================================
+   程序化纹理（把 index.html 里逐面手绘的瓦垄/石缝/挂落等
+   做成可平铺的 CanvasTexture，由 UV 平铺替代逐面绘制）
+   ============================================================ */
+function makeCanvas(size){
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  return {c:c, g:c.getContext('2d')};
+}
+function canvasTex(cv, rep){
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+/* 青瓦：竖垄（u 方向一排排瓦） */
+const texTile = (function(){
+  const {c,g} = makeCanvas(64);
+  g.fillStyle='#ffffff'; g.fillRect(0,0,64,64);
+  g.strokeStyle='rgba(40,58,70,.42)'; g.lineWidth=2;
+  g.beginPath(); g.moveTo(1,0); g.lineTo(1,64); g.stroke();
+  g.strokeStyle='rgba(120,140,152,.30)'; g.lineWidth=1;
+  g.beginPath(); g.moveTo(5,0); g.lineTo(5,64); g.stroke();
+  return canvasTex(c);
+})();
+/* 石材分格缝 */
+const texStone = (function(){
+  const {c,g} = makeCanvas(64);
+  g.fillStyle='#ffffff'; g.fillRect(0,0,64,64);
+  g.strokeStyle='rgba(90,96,96,.30)'; g.lineWidth=1.5;
+  g.strokeRect(0,0,64,32); g.beginPath(); g.moveTo(32,32); g.lineTo(32,64); g.stroke();
+  g.beginPath(); g.moveTo(0,32); g.lineTo(64,32); g.stroke();
+  return canvasTex(c);
+})();
+/* 教学楼立面：楼板线 + 竖向窗格 */
+const texFacade = (function(){
+  const {c,g} = makeCanvas(64);
+  g.fillStyle='#ffffff'; g.fillRect(0,0,64,64);
+  g.strokeStyle='rgba(96,116,124,.40)'; g.lineWidth=2;
+  g.beginPath(); g.moveTo(0,2); g.lineTo(64,2); g.stroke();          // 楼板线
+  g.fillStyle='rgba(96,116,124,.16)'; g.fillRect(0,4,64,10);          // 窗带
+  g.strokeStyle='rgba(96,116,124,.28)'; g.lineWidth=1;
+  for(let x=8;x<64;x+=16){ g.beginPath(); g.moveTo(x,4); g.lineTo(x,14); g.stroke(); }
+  return canvasTex(c);
+})();
+/* 图书馆墙面：竖向窗影 */
+const texWall = (function(){
+  const {c,g} = makeCanvas(64);
+  g.fillStyle='#ffffff'; g.fillRect(0,0,64,64);
+  g.strokeStyle='rgba(60,80,90,.22)'; g.lineWidth=1;
+  for(let x=0;x<64;x+=11){ g.beginPath(); g.moveTo(x,0); g.lineTo(x,64); g.stroke(); }
+  return canvasTex(c);
+})();
+/* 白色镂空挂落 */
+const texLattice = (function(){
+  const {c,g} = makeCanvas(32);
+  g.fillStyle='#ffffff'; g.fillRect(0,0,32,32);
+  g.strokeStyle='rgba(120,128,128,.5)'; g.lineWidth=1.5;
+  for(let x=0;x<32;x+=6){ g.beginPath(); g.moveTo(x,0); g.lineTo(x,32); g.stroke(); }
+  g.beginPath(); g.moveTo(0,16); g.lineTo(32,16); g.stroke();
+  return canvasTex(c);
+})();
+/* 金色浮雕 */
+const texCarve = (function(){
+  const {c,g} = makeCanvas(64);
+  g.fillStyle='#ffffff'; g.fillRect(0,0,64,64);
+  g.strokeStyle='rgba(120,86,30,.5)'; g.lineWidth=1.4;
+  for(let i=0;i<4;i++){
+    g.beginPath(); g.moveTo(4, 10+i*14);
+    g.quadraticCurveTo(32, 2+i*14, 60, 10+i*14); g.stroke();
+  }
+  g.strokeStyle='rgba(255,236,180,.7)'; g.lineWidth=1;
+  g.beginPath(); g.moveTo(0,62); g.lineTo(64,62); g.stroke();
+  return canvasTex(c);
+})();
+/* 蓝底金龙彩绘 */
+const texDragon = (function(){
+  const {c,g} = makeCanvas(128);
+  g.fillStyle='#ffffff'; g.fillRect(0,0,128,128);
+  g.strokeStyle='rgba(220,183,95,.85)'; g.lineWidth=3;
+  g.beginPath();
+  for(let i=0;i<3;i++){
+    g.moveTo(10+i*40, 84);
+    g.bezierCurveTo(22+i*40, 40, 34+i*40, 108, 46+i*40, 56);
+  }
+  g.stroke();
+  g.strokeStyle='rgba(220,183,95,.5)'; g.lineWidth=1.5;
+  g.strokeRect(6,6,116,116);
+  return canvasTex(c);
+})();
+/* 金色横带高光 */
+const texGold = (function(){
+  const {c,g} = makeCanvas(32);
+  g.fillStyle='#ffffff'; g.fillRect(0,0,32,32);
+  g.strokeStyle='rgba(255,236,180,.9)'; g.lineWidth=2;
+  g.beginPath(); g.moveTo(0,4); g.lineTo(32,4); g.stroke();
+  g.strokeStyle='rgba(120,86,30,.35)'; g.lineWidth=1.5;
+  g.beginPath(); g.moveTo(0,28); g.lineTo(32,28); g.stroke();
+  return canvasTex(c);
+})();
+/* 广场铺装缝 */
+const texPave = (function(){
+  const {c,g} = makeCanvas(64);
+  g.fillStyle='#ffffff'; g.fillRect(0,0,64,64);
+  g.strokeStyle='rgba(96,98,94,.18)'; g.lineWidth=1.5;
+  g.strokeRect(0,0,64,64);
+  g.beginPath(); g.moveTo(32,0); g.lineTo(32,64); g.moveTo(0,32); g.lineTo(64,32); g.stroke();
+  return canvasTex(c);
+})();
+/* 路面 */
+const texRoad = (function(){
+  const {c,g} = makeCanvas(64);
+  g.fillStyle='#ffffff'; g.fillRect(0,0,64,64);
+  g.strokeStyle='rgba(80,84,84,.12)'; g.lineWidth=1;
+  for(let i=0;i<20;i++){
+    const x=Math.random()*64, y=Math.random()*64;
+    g.beginPath(); g.moveTo(x,y); g.lineTo(x+2,y+1); g.stroke();
+  }
+  return canvasTex(c);
+})();
+/* 水面波纹（滚动动画） */
+const texWater = (function(){
+  const {c,g} = makeCanvas(128);
+  g.fillStyle='#ffffff'; g.fillRect(0,0,128,128);
+  g.strokeStyle='rgba(236,248,244,.55)'; g.lineWidth=1.4;
+  for(let y=4;y<128;y+=9){
+    g.beginPath();
+    for(let x=0;x<=128;x+=4) g.lineTo(x, y + Math.sin(x*0.14 + y)*1.6);
+    g.stroke();
+  }
+  return canvasTex(c);
+})();
+/* 匾额（移植 index.html 的预渲染） */
+const texPlaque = (function(){
+  const c = document.createElement('canvas'); c.width=1024; c.height=232;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0,0,0,232);
+  grd.addColorStop(0,'#1d4a8d'); grd.addColorStop(.5,'#123a73'); grd.addColorStop(1,'#0e2f5e');
+  g.fillStyle=grd; g.fillRect(0,0,1024,232);
+  g.strokeStyle='#d9b45c'; g.lineWidth=9; g.strokeRect(16,16,992,200);
+  g.strokeStyle='rgba(217,180,92,.45)'; g.lineWidth=3; g.strokeRect(32,32,960,168);
+  g.fillStyle='#ffe9a8';
+  g.font='900 148px "PingFang SC","Microsoft YaHei",serif';
+  g.textAlign='center'; g.textBaseline='middle';
+  g.lineWidth=3; g.strokeStyle='rgba(90,58,10,.45)';
+  g.strokeText('南 宁 学 院', 512, 124); g.fillText('南 宁 学 院', 512, 124);
+  return new THREE.CanvasTexture(c);
+})();
+/* 五星红旗（移植 index.html 的预渲染） */
+const texFlag = (function(){
+  const c = document.createElement('canvas'); c.width=640; c.height=400;
+  const g = c.getContext('2d');
+  g.fillStyle='#d8291b'; g.fillRect(0,0,640,400);
+  function star(cx,cy,R,rot){
+    g.beginPath();
+    for(let i=0;i<10;i++){
+      const r = i%2 ? R*0.382 : R;
+      const a = -Math.PI/2 + rot + i*Math.PI/5;
+      const x = cx+Math.cos(a)*r, y = cy+Math.sin(a)*r;
+      i? g.lineTo(x,y) : g.moveTo(x,y);
+    }
+    g.closePath(); g.fill();
+  }
+  g.fillStyle='#ffde00';
+  star(106,100,44,0);
+  star(200,50,15,0); star(232,86,15,0); star(232,140,15,0); star(200,176,15,0);
+  return new THREE.CanvasTexture(c);
+})();
+
+/* ============================================================
+   shim：旧网格 {verts,faces} → Three.js BufferGeometry
+   按材质类型分桶合并，全场只有十几个 draw call
+   ============================================================ */
+/* 每种面类型对应的纹理与世界平铺尺寸（米） */
+const TYPE_TEX = {
+  roof:    {tex:texTile,    ts:1.15},
+  stone:   {tex:texStone,   ts:2.0},
+  facade:  {tex:texFacade,  ts:3.6},
+  wall:    {tex:texWall,    ts:4.0},
+  lattice: {tex:texLattice, ts:1.1},
+  carve:   {tex:texCarve,   ts:3.0},
+  dragon:  {tex:texDragon,  ts:5.0},
+  gold:    {tex:texGold,    ts:1.4},
+  blue:    {tex:texDragon,  ts:6.0}    // 蓝枋复用龙纹底衬
+};
+const matCache = {};
+function matFor(key){
+  if(matCache[key]) return matCache[key];
+  const opt = {vertexColors:true};
+  if(TYPE_TEX[key]) opt.map = TYPE_TEX[key].tex;
+  return matCache[key] = new THREE.MeshLambertMaterial(opt);
+}
+const MAT_PLAQUE = new THREE.MeshLambertMaterial({map:texPlaque});
+const MAT_FLAG   = new THREE.MeshLambertMaterial({map:texFlag});   // 旗面正面贴图；背面另有素色反面片
+
+function meshToThree(m, parent){
+  const buckets = {};                        // key -> {pos:[],col:[],uv:[]}
+  function bucket(key){ return buckets[key] || (buckets[key]={pos:[],col:[],uv:[]}); }
+  const plaqueB = {pos:[],uv:[]}, flagB = {pos:[],uv:[]};
+  const tmpC = new THREE.Color();
+
+  for(let fi=0; fi<m.faces.length; fi++){
+    const f = m.faces[fi];
+    const vs = f.v.map(i=>m.verts[i]);
+    const n = vs.length;
+    tmpC.set(f.c);
+    const r=tmpC.r, gg=tmpC.g, b=tmpC.b;
+
+    if(f.t === 'plaque'){                    // 匾额：整面贴字，UV 固定 0..1
+      for(let k=0;k<n;k++){ plaqueB.pos.push(vs[k][0],vs[k][1],vs[k][2]); }
+      const UVS = [[0,0],[1,0],[1,1],[0,1]];
+      for(let k=0;k<n;k++){ plaqueB.uv.push(UVS[k][0],UVS[k][1]); }
+      continue;
+    }
+    if(f.t === 'flagtex'){                   // 旗面：UV 存在 f.x（注意 v 翻转）
+      const u = f.x;
+      for(let k=0;k<n;k++){ flagB.pos.push(vs[k][0],vs[k][1],vs[k][2]); }
+      const FU = [[u[0],1-u[1]],[u[2],1-u[3]],[u[4],1-u[5]],[u[6],1-u[7]]];
+      for(let k=0;k<n;k++){ flagB.uv.push(FU[k][0],FU[k][1]); }
+      continue;
+    }
+
+    const key = TYPE_TEX[f.t] ? f.t : 'plain';
+    const B = bucket(key);
+    /* UV 轴：以第一个顶点为原点，p0→p1 为 u 轴，p0→p(n-1) 为 v 轴，
+       按真实世界长度除以平铺尺寸，保证纹理密度一致 */
+    let axU=null, axV=null, ts=1;
+    if(TYPE_TEX[f.t]){
+      ts = TYPE_TEX[f.t].ts;
+      axU = nrm(sub(vs[1],vs[0]));
+      axV = nrm(sub(vs[n-1],vs[0]));
+    }
+    /* 扇形三角化（保持原绕序 = 逆时针朝外） */
+    for(let t=1; t<n-1; t++){
+      const tri = [vs[0], vs[t], vs[t+1]];
+      for(let k=0;k<3;k++){
+        const v = tri[k];
+        B.pos.push(v[0],v[1],v[2]);
+        B.col.push(r,gg,b);
+        if(axU){
+          const d = sub(v, vs[0]);
+          B.uv.push(dot(d,axU)/ts, dot(d,axV)/ts);
+        }
+      }
+    }
+  }
+
+  function emit(B, mat, withUV, withColor){
+    if(!B.pos.length) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(B.pos,3));
+    if(withUV)    geo.setAttribute('uv',    new THREE.Float32BufferAttribute(B.uv,2));
+    if(withColor) geo.setAttribute('color', new THREE.Float32BufferAttribute(B.col,3));
+    geo.computeVertexNormals();              // 非索引几何 → 逐面平面法线，硬边效果
+    parent.add(new THREE.Mesh(geo, mat));
+  }
+  for(const key in buckets) emit(buckets[key], matFor(key), !!TYPE_TEX[key], true);
+  emit(plaqueB, MAT_PLAQUE, true, false);
+  emit(flagB, MAT_FLAG, true, false);
+}
+
+/* ============================================================
+   Three.js 场景搭建
+   ============================================================ */
+const SKY = 0xc6d8e4;
+const renderer = new THREE.WebGLRenderer({canvas:document.getElementById('gl'), antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(SKY);
+scene.fog = new THREE.Fog(SKY, 200, 1600);         // 距离雾：校园约 920×760 m，far 1600 保证南门可望到图书馆
+
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth/window.innerHeight, 0.1, 4000);
+camera.rotation.order = 'YXZ';
+
+/* 光照：半球光（天光+地面反光）+ 平行光（太阳），近似旧版 lambert+环境项 */
+scene.add(new THREE.HemisphereLight(0xdfeaf4, 0x8a9a6a, 0.78));
+const sun = new THREE.DirectionalLight(0xfff6e8, 0.5);
+sun.position.set(180, 320, 140);
+scene.add(sun);
+
+/* ---------- 地形（多边形 → ShapeGeometry，水平放置） ---------- */
+const waterMats = [];
+function buildTerrainMeshes(){
+  for(const T of TERRAIN){
+    const shape = new THREE.Shape();
+    /* shape 的 (x,y) 经 rotation.x=-90° 后映射到世界 (x, -y)，故取 -z */
+    shape.moveTo(T.poly[0][0], -T.poly[0][1]);
+    for(let i=1;i<T.poly.length;i++) shape.lineTo(T.poly[i][0], -T.poly[i][1]);
+    shape.closePath();
+    const geo = new THREE.ShapeGeometry(shape);
+    let mat;
+    if(T.kind === 'water'){
+      mat = new THREE.MeshLambertMaterial({color:0x4b7d80, map:texWater, transparent:true, opacity:0.94});
+      waterMats.push(mat);
+    } else if(T.kind === 'pave'){
+      /* ShapeGeometry 的 UV 就是世界坐标（米），铺装纹理天然按 1m 平铺 */
+      mat = new THREE.MeshLambertMaterial({color:T.c1, map:texPave});
+    } else if(T.kind === 'road'){
+      mat = new THREE.MeshLambertMaterial({color:T.c1, map:texRoad});
+    } else {
+      mat = new THREE.MeshLambertMaterial({color:T.c1});
+    }
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.rotation.x = -Math.PI/2;
+    mesh.position.y = T.y;
+    scene.add(mesh);
+  }
+  /* 湖岸步道环带：外轮廓 = 湖放大 1.05 倍，内轮廓 = 湖原形（挖洞），
+     抬到水面之上，形成沿湖一圈的浅色步道 */
+  (function(){
+    const c = polyCentroid(LAKE_W);
+    const cx=c[0], cz=c[1];
+    const shape = new THREE.Shape();
+    LAKE_W.forEach(function(p,i){
+      const x = cx+(p[0]-cx)*1.06, z = cz+(p[1]-cz)*1.06;
+      i? shape.lineTo(x,-z) : shape.moveTo(x,-z);
+    });
+    shape.closePath();
+    const hole = new THREE.Path();
+    LAKE_W.forEach(function(p,i){ i? hole.lineTo(p[0],-p[1]) : hole.moveTo(p[0],-p[1]); });
+    hole.closePath();
+    shape.holes.push(hole);
+    const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape),
+      new THREE.MeshLambertMaterial({color:0xcec9bb, map:texPave}));
+    mesh.rotation.x = -Math.PI/2;
+    mesh.position.y = 0.11;
+    scene.add(mesh);
+  })();
+}
+
+/* ---------- 体育馆（宝鼎造型：玻璃基座 + 铜鼎穹顶，Three 原生几何） ---------- */
+function buildGym(){
+  const g = new THREE.Group();
+  /* 位置与尺寸严格来自 B.gym：中心 + 半径约 28 m */
+  const r = rectPx(B.gym[0],B.gym[1],B.gym[2],B.gym[3]);
+  const X=(r[0]+r[2])/2, Z=(r[1]+r[3])/2, R=28;
+  /* 台基 */
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(R+2,R+4,1.6,40), new THREE.MeshLambertMaterial({color:0xc6c2b6}));
+  base.position.set(X,0.8,Z); g.add(base);
+  /* 玻璃幕墙基座 */
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(R-3,R-2,11,40), new THREE.MeshLambertMaterial({color:0x93b2be}));
+  body.position.set(X,7.1,Z); g.add(body);
+  /* 铜鼎肚（外凸球带） */
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(R-2.5,40,18,0,Math.PI*2,0,Math.PI*0.42),
+    new THREE.MeshLambertMaterial({color:0xb0853e}));
+  belly.position.set(X,12.2,Z); g.add(belly);
+  /* 鼎口沿 */
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(R*0.68,1.1,10,40), new THREE.MeshLambertMaterial({color:0xc9a24a}));
+  rim.rotation.x = Math.PI/2; rim.position.set(X,23.4,Z); g.add(rim);
+  /* 三足（鼎足） */
+  for(let i=0;i<3;i++){
+    const a = i/3*Math.PI*2 + Math.PI/6;
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(3.4,6,3.4), new THREE.MeshLambertMaterial({color:0x9c7638}));
+    leg.position.set(X+Math.cos(a)*R*0.8, 3.2, Z+Math.sin(a)*R*0.8);
+    g.add(leg);
+  }
+  /* 入口（朝南，奠基广场一侧） */
+  const door = new THREE.Mesh(new THREE.BoxGeometry(12,7,6), new THREE.MeshLambertMaterial({color:0xd8d5cc}));
+  door.position.set(X,3.5,Z+R+4); g.add(door);
+  scene.add(g);
+  /* 门盒向南突出于 B.gym 包围盒之外，单独登记碰撞，防止穿模 */
+  blockBuilding(X-6, X+6, Z+R, Z+R+7);
+  return g;
+}
+
+/* ---------- 碰撞体（矩形障碍 + 湖面多边形） ---------- */
+const BLOCKERS = [];
+function blockBuilding(x1,x2,z1,z2){ BLOCKERS.push({x1:x1,x2:x2,z1:z1,z2:z2}); }
+function pointInPoly(poly,x,z){
+  let inside=false;
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+    const xi=poly[i][0], zi=poly[i][1], xj=poly[j][0], zj=poly[j][1];
+    if(((zi>z)!==(zj>z)) && (x < (xj-xi)*(z-zi)/(zj-zi)+xi)) inside=!inside;
+  }
+  return inside;
+}
+/* 桥面、盘龙树小岛、孔子像圆形广场允许通行（覆盖湖面禁行） */
+function walkableOverride(x,z){
+  if(x>74 && x<136 && z>-300.5 && z<-289.5) return true;   // 风雨桥桥面（东西走向）
+  if(pointInPoly(ISLAND_W,x,z)) return true;               // 盘龙树小岛
+  const kr = CONFUCIUS_PX.r*M_PER_PX-0.5;                  // 孔子像圆形广场
+  if(Math.hypot(x-WX(CONFUCIUS_PX.cx), z-WZ(CONFUCIUS_PX.cy)) < kr) return true;
+  return false;
+}
+function collide(x,z){
+  /* 边界（校园约 920 m × 760 m，留出校外平原余量） */
+  if(x<-700||x>900||z<-950||z>260) return null;
+  /* 湖面禁止下水 */
+  if(pointInPoly(LAKE_W,x,z) && !walkableOverride(x,z)) return null;
+  /* 建筑矩形（圆半径 0.6 推出） */
+  const r = 0.6;
+  for(const b of BLOCKERS){
+    if(x>b.x1-r && x<b.x2+r && z>b.z1-r && z<b.z2+r){
+      const dl=x-(b.x1-r), dr=(b.x2+r)-x, dt=z-(b.z1-r), db=(b.z2+r)-z;
+      const mn=Math.min(dl,dr,dt,db);
+      if(mn===dl) x=b.x1-r; else if(mn===dr) x=b.x2+r;
+      else if(mn===dt) z=b.z1-r; else z=b.z2+r;
+    }
+  }
+  return {x:x,z:z};
+}
+
+/* ---------- 地标（信息卡 + 传送点） ---------- */
+const LANDMARKS = [
+  {name:'南大门', photo:'selected/04_南大门_正面.jpg',
+   desc:'四柱三门、庑殿顶，青灰琉璃筒瓦配蓝底金龙斗拱枋，匾额「南宁学院」。校园中轴的起点，门洞正中恰好框住升旗台。',
+   px:0, pz:0, pick:{x:0,z:0,w:70,d:16,h:22}, tp:{x:0,z:30,yaw:0}},
+  {name:'南门归石', photo:'selected/17_南门归石.jpg',
+   desc:'南门内西侧的景石，镌「归」字，取「桃李归园」之意，是新生报到与毕业离校合影的老地方。',
+   px:-45, pz:-14, pick:{x:-45,z:-14,w:14,d:10,h:5}, tp:{x:-38,z:-4,yaw:-2.3}},
+  {name:'厚德广场 · 升旗台', photo:'selected/01_校园导览图.jpg',
+   desc:'门内第一进广场，「厚德」取自校训。升旗台三层台基，18 米旗杆，每周一清晨举行升旗仪式。',
+   px:WX(FLAG_PX.cx), pz:WZ(FLAG_PX.cy), pick:{x:WX(FLAG_PX.cx),z:WZ(FLAG_PX.cy),w:30,d:22,h:20}, tp:{x:WX(FLAG_PX.cx),z:WZ(FLAG_PX.cy)+17,yaw:0}},
+  {name:'不孤湖', photo:'selected/10_不孤湖与青秀风雨桥.jpg',
+   desc:'校园中心水面，湖名取「德不孤，必有邻」。东汊架青秀风雨桥，环湖步道垂柳拂岸，是晨读与晚自习之间的休憩地。',
+   px:-40, pz:-250, pick:{x:80,z:-276,w:150,d:90,h:4}, tp:{x:-48,z:-251,yaw:-2.2}},
+  {name:'青秀风雨桥', photo:'selected/11_青秀风雨桥.jpg',
+   desc:'仿侗族风雨桥横跨不孤湖东汊，东西走向：西岸接孔苑广场，东端落盘龙树小岛。木构长廊三亭，廊下挂红灯笼。',
+   px:105, pz:-295, pick:{x:105,z:-295,w:62,d:10,h:16}, tp:{x:80,z:-295,yaw:-1.57}},
+  {name:'图书馆', photo:'selected/06_图书馆_正面.jpg',
+   desc:'中轴尽端、不孤湖北岸，主楼配中央玻璃门厅与台阶，两翼副楼，青灰瓦大屋顶。全校藏书与自习中心。',
+   px:WX(656), pz:WZ(825), pick:{x:WX(656),z:WZ(825),w:88,d:54,h:42}, tp:{x:WX(656),z:WZ(868)+8,yaw:0}},
+  {name:'孔子像', photo:'selected/09_孔子像与图书馆.jpg',
+   desc:'不孤湖南岸伸入湖中的圆形广场上的孔子石刻立像，面朝南方中轴，取「仰之弥高，钻之弥坚」之意。',
+   px:WX(CONFUCIUS_PX.cx), pz:WZ(CONFUCIUS_PX.cy), pick:{x:WX(CONFUCIUS_PX.cx),z:WZ(CONFUCIUS_PX.cy),w:8,d:8,h:6}, tp:{x:WX(CONFUCIUS_PX.cx),z:WZ(CONFUCIUS_PX.cy)+15,yaw:0}},
+  {name:'体育馆', photo:'selected/12_体育馆_宝鼎造型.jpg',
+   desc:'宝鼎造型体育馆：玻璃基座之上铜色鼎腹三足鼎立，是学校运动会与大型集会的场馆。',
+   px:WX(640), pz:WZ(627), pick:{x:WX(640),z:WZ(627),w:60,d:60,h:26}, tp:{x:WX(640),z:WZ(675)+30,yaw:0}},
+  {name:'田径运动场', photo:'selected/15_田径运动场.jpg',
+   desc:'标准环形跑道与足球场，西侧带看台。清晨与傍晚是校园最热闹的地方。',
+   px:WX(510), pz:WZ(410), pick:{x:WX(510),z:WZ(410),w:86,d:160,h:6}, tp:{x:WX(510),z:WZ(538)+8,yaw:0}},
+  {name:'卧龙岗宿舍区', photo:'selected/13_卧龙岗宿舍区.jpg',
+   desc:'校园东北的高坡地带，卧龙岗 1~10 栋板楼与第一食堂围合，风起路穿区而过，取「卧龙岗」雅号。',
+   px:WX(1110), pz:WZ(470), pick:{x:WX(1110),z:WZ(470),w:120,d:180,h:26}, tp:{x:WX(1110),z:WZ(573)+8,yaw:0}},
+  {name:'敷文园', photo:'selected/03_校园航拍全景.jpg',
+   desc:'不孤湖东南与南岸的教学楼群：敷文园 A~F 六栋，黄墙灰顶，环湖而列，取「敷文章以教化」之意。',
+   px:WX(862), pz:WZ(1105), pick:{x:WX(862),z:WZ(1105),w:132,d:40,h:26}, tp:{x:WX(862),z:WZ(1135)+10,yaw:0}},
+  {name:'盘龙树', photo:'selected/16_盘龙树.jpg',
+   desc:'不孤湖东北小岛上的大榕树，枝干盘曲如龙，树下环列景石，是风雨桥东端的落脚点与湖畔写生首选。',
+   px:WX(862), pz:WZ(856), pick:{x:WX(862),z:WZ(856),w:18,d:18,h:15}, tp:{x:WX(860),z:WZ(852),yaw:1.57}}
+];
+const pickables = [];
+function buildLandmarks(){
+  LANDMARKS.forEach(function(L,i){
+    /* 不可见的拾取代理盒：colorWrite 关闭但参与射线检测 */
+    const p = L.pick;
+    const geo = new THREE.BoxGeometry(p.w, p.h, p.d);
+    const mat = new THREE.MeshBasicMaterial({colorWrite:false, depthWrite:false});
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(p.x, p.h/2, p.z);
+    mesh.userData.lm = i;
+    mesh.renderOrder = -1;
+    scene.add(mesh);
+    pickables.push(mesh);
+  });
+}
+
+/* ---------- 建筑碰撞登记：直接由 B 表每个包围盒生成矩形碰撞体 ---------- */
+function registerColliders(){
+  blockBuilding(-32,-7.2,-6.2,6.2);          // 南大门两侧（门洞可通行）
+  blockBuilding(7.2,32,-6.2,6.2);
+  /* 升旗台台基 */
+  blockBuilding(WX(FLAG_PX.cx)-14, WX(FLAG_PX.cx)+14, WZ(FLAG_PX.cy)-10, WZ(FLAG_PX.cy)+10);
+  /* B 表全部建筑包围盒（桥面 / 盘龙树小岛不在 B 表内，天然可通行；湖水由 collide 单独禁行） */
+  for(const k in B){
+    const r = rectPx(B[k][0],B[k][1],B[k][2],B[k][3]);
+    blockBuilding(r[0], r[2], r[1], r[3]);
+  }
+  /* 孔子像基座 */
+  blockBuilding(WX(CONFUCIUS_PX.cx)-3.4, WX(CONFUCIUS_PX.cx)+3.4,
+                WZ(CONFUCIUS_PX.cy)-3.4, WZ(CONFUCIUS_PX.cy)+3.4);
+}
+
+/* ============================================================
+   组装场景
+   ============================================================ */
+buildTerrain();
+buildTerrainMeshes();
+
+/* 中轴四座主建筑：每座单独成组，方便整体管理 */
+function addBuilding(meshFn, name){
+  const g = new THREE.Group();
+  g.name = name;
+  meshToThree(meshFn(), g);
+  scene.add(g);
+  return g;
+}
+/* 南大门保持世界原点不动；其余中轴建筑按平面图数据平移 */
+const LIB_C  = [WX((B.library[0]+B.library[2])/2), WZ((B.library[1]+B.library[3])/2)];
+const FLAG_C = [WX(FLAG_PX.cx), WZ(FLAG_PX.cy)];
+/* 风雨桥：原模型沿 Z 轴 → swapXZ 转东西走向 → 平移到 西岸(765,868)~盘龙树小岛(850,870) */
+const BRIDGE_C = [(WX(765)+WX(850))/2, WZ(869)];
+addBuilding(()=>moveMesh(buildLibrary(), LIB_C[0]-0,  LIB_C[1]-(-246)), '图书馆');
+addBuilding(()=>moveMesh(buildFlag(),    FLAG_C[0]-0, FLAG_C[1]-(-58)), '升旗台');
+addBuilding(()=>moveMesh(swapXZ(buildBridge()), BRIDGE_C[0]-(-152), BRIDGE_C[1]-114.6), '青秀风雨桥');
+addBuilding(buildGate,    '南大门');
+addBuilding(buildTrees,   '树木');
+addBuilding(buildProps,   '小品');
+addBuilding(buildDragonTree, '盘龙树');
+buildCampusBuildings();
+MESHES.forEach(function(it){
+  const g = new THREE.Group(); g.name = it.name;
+  meshToThree(it.mesh, g);
+  scene.add(g);
+});
+buildGym();
+buildLandmarks();
+registerColliders();
+
+/* ============================================================
+   相机控制：开场环绕 → 第一人称漫游
+   ============================================================ */
+let mode = 'intro';                       // intro | walk
+const player = {x:0, z:30, yaw:0, pitch:0};        // 出生点：南门外龙亭路一侧，面向北
+const EYE = 1.7, SPEED = 8, RUN = 17;
+const keys = {};
+let cardOpen = false;
+
+addEventListener('keydown', e=>{ keys[e.code]=true;
+  if(e.code==='KeyE') tryOpenNearest();
+  if(e.code==='Escape') closeCard();
+});
+addEventListener('keyup',   e=>{ keys[e.code]=false; });
+
+/* ---- 桌面：指针锁 + 鼠标视角 ---- */
+const canvas = renderer.domElement;
+const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints>0;
+canvas.addEventListener('click', function(){
+  if(mode==='intro'){ enterCampus(); return; }
+  if(cardOpen) return;
+  if(!isTouch && document.pointerLockElement!==canvas) canvas.requestPointerLock();
+});
+document.addEventListener('pointerlockchange', function(){
+  document.getElementById('cross').style.display =
+    (document.pointerLockElement===canvas && !cardOpen) ? 'block':'none';
+});
+document.addEventListener('mousemove', function(e){
+  if(mode!=='walk' || document.pointerLockElement!==canvas || cardOpen) return;
+  player.yaw   -= e.movementX*0.0022;
+  player.pitch -= e.movementY*0.0022;
+  player.pitch  = clamp(player.pitch, -1.35, 1.35);
+});
+/* 指针锁内点击 = 查看准星处地标 */
+canvas.addEventListener('mousedown', function(e){
+  if(mode==='walk' && document.pointerLockElement===canvas && !cardOpen && e.button===0) pickAt(0,0);
+});
+
+/* ---- 移动端：左半屏摇杆行走，右半屏拖动转视角 ---- */
+const stick = document.getElementById('stick'), nub = document.getElementById('stickNub');
+if(isTouch){ stick.style.display='block'; }
+let stickId=null, stickC={x:0,y:0}, stickV={x:0,y:0};
+let lookId=null, lookLast={x:0,y:0};
+addEventListener('touchstart', function(e){
+  if(cardOpen) return;
+  for(const t of e.changedTouches){
+    if(mode==='intro'){ enterCampus(); return; }
+    if(t.clientX < innerWidth*0.42 && stickId===null){
+      stickId=t.identifier; stickC={x:t.clientX,y:t.clientY};
+      stick.style.left=(t.clientX-55)+'px'; stick.style.top=(t.clientY-55)+'px';
+      stick.style.bottom='auto'; nub.style.left='50%'; nub.style.top='50%';
+      nub.style.marginLeft='-23px'; nub.style.marginTop='-23px';
+    } else if(lookId===null){
+      lookId=t.identifier; lookLast={x:t.clientX,y:t.clientY};
+    }
+  }
+},{passive:true});
+addEventListener('touchmove', function(e){
+  for(const t of e.changedTouches){
+    if(t.identifier===stickId){
+      let dx=t.clientX-stickC.x, dy=t.clientY-stickC.y;
+      const l=Math.hypot(dx,dy), M=48;
+      if(l>M){ dx=dx/l*M; dy=dy/l*M; }
+      stickV={x:dx/M, y:dy/M};
+      nub.style.marginLeft=(-23+dx)+'px'; nub.style.marginTop=(-23+dy)+'px';
+    } else if(t.identifier===lookId && mode==='walk'){
+      player.yaw   -= (t.clientX-lookLast.x)*0.005;
+      player.pitch -= (t.clientY-lookLast.y)*0.005;
+      player.pitch  = clamp(player.pitch, -1.35, 1.35);
+      lookLast={x:t.clientX,y:t.clientY};
+    }
+  }
+},{passive:true});
+addEventListener('touchend', function(e){
+  for(const t of e.changedTouches){
+    if(t.identifier===stickId){ stickId=null; stickV={x:0,y:0}; }
+    if(t.identifier===lookId) lookId=null;
+  }
+  /* 右侧轻点 = 拾取地标 */
+  for(const t of e.changedTouches){
+    if(mode==='walk' && !cardOpen && t.clientX>innerWidth*0.42) pickAt(
+      (t.clientX/innerWidth)*2-1, -(t.clientY/innerHeight)*2+1, true);
+  }
+},{passive:true});
+
+/* ---- 视角传送按钮 ---- */
+const VIEWPOINTS = [
+  {name:'南门',     x:0,          z:30,              yaw:0},
+  {name:'厚德广场', x:WX(FLAG_PX.cx),   z:WZ(FLAG_PX.cy)+17, yaw:0},
+  {name:'不孤湖',   x:-48,        z:-251,            yaw:-2.2},
+  {name:'风雨桥',   x:80,         z:-295,            yaw:-1.57},
+  {name:'图书馆',   x:WX(656),    z:WZ(868)+8,       yaw:0},
+  {name:'体育馆',   x:WX(640),    z:WZ(675)+30,      yaw:0},
+  {name:'田径场',   x:WX(510),    z:WZ(538)+8,       yaw:0},
+  {name:'卧龙岗',   x:WX(1110),   z:WZ(573)+8,       yaw:0},
+  {name:'全览',     intro:true}
+];
+const viewsEl = document.getElementById('views');
+VIEWPOINTS.forEach(function(v){
+  const b = document.createElement('button');
+  b.textContent = v.name;
+  b.addEventListener('click', function(ev){
+    ev.stopPropagation();
+    if(v.intro){ enterIntro(); return; }
+    if(mode==='intro') enterCampus(v);
+    else { player.x=v.x; player.z=v.z; player.yaw=v.yaw; player.pitch=-0.05; closeCard(); }
+  });
+  viewsEl.appendChild(b);
+});
+
+function enterCampus(v){
+  mode='walk';
+  document.getElementById('intro').classList.add('hide');
+  document.getElementById('help').textContent = isTouch
+    ? '左摇杆行走 · 右侧拖动转视角 · 走近地标点按查看'
+    : 'WASD 行走 · Shift 奔跑 · 鼠标转视角 · 点击/E 查看地标 · Esc 释放鼠标';
+  if(v){ player.x=v.x; player.z=v.z; player.yaw=v.yaw; }
+  else { player.x=0; player.z=30; player.yaw=0; }
+  player.pitch=-0.05;
+  if(!isTouch) canvas.requestPointerLock && canvas.requestPointerLock();
+}
+function enterIntro(){
+  mode='intro';
+  document.getElementById('intro').classList.remove('hide');
+  document.getElementById('help').textContent='';
+  document.exitPointerLock && document.exitPointerLock();
+}
+document.getElementById('introBtn').addEventListener('click', function(e){
+  e.stopPropagation(); enterCampus();
+});
+
+/* ---- 地标拾取与信息卡 ---- */
+const raycaster = new THREE.Raycaster();
+function pickAt(nx, ny, fromTouch){
+  raycaster.setFromCamera({x:nx, y:ny}, camera);
+  const hits = raycaster.intersectObjects(pickables, false);
+  if(hits.length){ showCard(hits[0].object.userData.lm); }
+  else if(fromTouch===undefined){ /* 桌面点空处：无操作 */ }
+}
+function tryOpenNearest(){
+  let best=-1, bd=26;
+  LANDMARKS.forEach(function(L,i){
+    const d = Math.hypot(L.px-player.x, L.pz-player.z);
+    if(d<bd){ bd=d; best=i; }
+  });
+  if(best>=0) showCard(best);
+}
+const cardEl=document.getElementById('card'), hintEl=document.getElementById('hint');
+function showCard(i){
+  const L = LANDMARKS[i];
+  document.getElementById('cardImg').src = L.photo;
+  document.getElementById('cardTitle').textContent = L.name;
+  document.getElementById('cardText').textContent = L.desc;
+  cardEl.classList.add('show');
+  cardOpen = true;
+  hintEl.style.display='none';
+  if(document.pointerLockElement===canvas) document.exitPointerLock();
+  document.getElementById('cross').style.display='none';
+}
+function closeCard(){
+  cardEl.classList.remove('show');
+  cardOpen = false;
+}
+document.getElementById('cardClose').addEventListener('click', function(e){
+  e.stopPropagation(); closeCard();
+});
+hintEl.addEventListener('click', function(e){ e.stopPropagation(); tryOpenNearest(); });
+hintEl.addEventListener('touchend', function(e){ e.stopPropagation(); e.preventDefault(); tryOpenNearest(); });
+
+/* ============================================================
+   主循环
+   ============================================================ */
+let introAngle = 0.6;
+const clock = new THREE.Clock();
+
+function tick(){
+  requestAnimationFrame(tick);
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  if(mode==='intro'){
+    /* 开场：绕校园中部（px 约 800,760）缓慢环绕，半径约 520 m、高约 260 m */
+    introAngle += dt*0.10;
+    const R=520, tx=WX(800), ty=0, tz=WZ(760);
+    camera.position.set(tx+Math.sin(introAngle)*R, 260, tz+Math.cos(introAngle)*R);
+    camera.lookAt(tx,ty,tz);
+  } else {
+    /* 行走 */
+    if(!cardOpen){
+      let ix=0, iz=0;
+      if(keys['KeyW']||keys['ArrowUp'])    iz+=1;   // W = 前进（iz 即"前进量"，积分式里前向 = (-sin,-cos)）
+      if(keys['KeyS']||keys['ArrowDown'])  iz-=1;   // S = 后退
+      if(keys['KeyA']||keys['ArrowLeft'])  ix-=1;
+      if(keys['KeyD']||keys['ArrowRight'])  ix+=1;
+      ix += stickV.x; iz += -stickV.y;              // 摇杆上推 dy<0 → 前进
+      const l = Math.hypot(ix,iz);
+      if(l>1){ ix/=l; iz/=l; }
+      if(l>0.02){
+        const sp = (keys['ShiftLeft']||keys['ShiftRight']) ? RUN : SPEED;
+        const sy=Math.sin(player.yaw), cy=Math.cos(player.yaw);
+        /* 前向 = (-sin,-cos)，右向 = (cos,-sin) */
+        let nx = player.x + (-sy*iz + cy*ix)*sp*dt;
+        let nz = player.z + (-cy*iz - sy*ix)*sp*dt;
+        const r = collide(nx,nz);
+        if(r){ player.x=r.x; player.z=r.z; }
+        else {                                 // 整体被挡 → 分轴滑动
+          const rx = collide(nx, player.z); if(rx){ player.x=rx.x; }
+          const rz = collide(player.x, nz); if(rz){ player.z=rz.z; }
+        }
+      }
+      /* 接近地标提示 */
+      let best=-1, bd=24;
+      LANDMARKS.forEach(function(L,i){
+        const d = Math.hypot(L.px-player.x, L.pz-player.z);
+        if(d<bd){ bd=d; best=i; }
+      });
+      if(best>=0 && !cardOpen){
+        hintEl.textContent = (isTouch?'点按查看 · ':'按 E 查看 · ') + LANDMARKS[best].name;
+        hintEl.style.display='block';
+      } else hintEl.style.display='none';
+    }
+    camera.position.set(player.x, EYE, player.z);
+    camera.rotation.set(player.pitch, player.yaw, 0);
+  }
+
+  /* 水面波纹缓慢流动 */
+  const t = clock.elapsedTime;
+  texWater.offset.x = t*0.008;
+  texWater.offset.y = t*0.005;
+
+  renderer.render(scene, camera);
+}
+addEventListener('resize', function(){
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+tick();
+
+})();
+</script>
+</body>
+</html>
