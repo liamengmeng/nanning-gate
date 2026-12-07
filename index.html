@@ -143,14 +143,53 @@ function shade(hex,k){
 }
 
 /* ---------------- 场景数据结构 ---------------- */
-const meshes = [];          // 每个 mesh: {verts:[[x,y,z]...], faces:[{v:[i...],c:'#hex',t:'类型'}]}
-function newMesh(){ const m={verts:[],faces:[]}; meshes.push(m); return m; }
+const meshes = [];          // 每个 mesh: {verts, faces, parts}
+function newMesh(){ const m={verts:[],faces:[],parts:[]}; meshes.push(m); return m; }
 function vert(m,p){ m.verts.push(p); return m.verts.length-1; }
 function face(m,idx,color,type,extra){ m.faces.push({v:idx,c:color,t:type||'plain',x:extra}); }
 
+/* ---------- 部件分组 ----------
+   画家算法靠"面片中心深度"排序，一个大面（比如 70 米长的檐口板）
+   中心永远在建筑正中，转到侧面时它和两端的装饰块深度几乎相等，
+   排序就会翻，于是"转视角就缺一块"。
+   把每个构件登记成一个 part，排序时整个 part 用同一个深度键，
+   组内再按面深度排。这样任何一块都不会和自己的邻居打架。 */
+let _pStart = 0, _vStart = 0;
+function partBegin(m){ _pStart = m.faces.length; _vStart = m.verts.length; }
+function partEnd(m){
+  if(m.faces.length <= _pStart) return;
+  let x1=1e9,y1=1e9,z1=1e9,x2=-1e9,y2=-1e9,z2=-1e9;
+  for(let i=_vStart;i<m.verts.length;i++){
+    const v = m.verts[i];
+    if(v[0]<x1)x1=v[0]; if(v[0]>x2)x2=v[0];
+    if(v[1]<y1)y1=v[1]; if(v[1]>y2)y2=v[1];
+    if(v[2]<z1)z1=v[2]; if(v[2]>z2)z2=v[2];
+  }
+  if(x1>x2){ x1=x2=0; y1=y2=0; z1=z2=0; }
+  const id = m.parts.length;
+  m.parts.push({ c:[(x1+x2)/2,(y1+y2)/2,(z1+z2)/2], b:[x1,y1,z1,x2,y2,z2] });
+  for(let i=_pStart;i<m.faces.length;i++) m.faces[i].g = id;
+}
+
 /* 长方体：保证逆时针朝外的面序 */
+const SEG_MAX = 8;         // 单个盒体的最大边长，超过就切段
 function addBox(m,x1,x2,y1,y2,z1,z2,color,type){
   if(x2<x1){const t=x1;x1=x2;x2=t;} if(y2<y1){const t=y1;y1=y2;y2=t;} if(z2<z1){const t=z1;z1=z2;z2=t;}
+  /* 长条切段：70 米长的檐口板如果是一个面，中心永远在中轴，
+     靠近某一端时它和端部构件的深度会几乎相等而互相覆盖。
+     带纹理/文字的构件不能切（匾额切开会出现两块匾）。 */
+  const textured = (type==='plaque'||type==='flagtex'||type==='lattice'||type==='carve'||type==='dragon'||type==='blue');
+  if(!textured && x2-x1 > SEG_MAX){
+    const n = Math.ceil((x2-x1)/SEG_MAX), st = (x2-x1)/n;
+    for(let i=0;i<n;i++) addBox(m, x1+i*st, x1+(i+1)*st, y1,y2, z1,z2, color,type);
+    return;
+  }
+  if(!textured && z2-z1 > SEG_MAX){
+    const n = Math.ceil((z2-z1)/SEG_MAX), st = (z2-z1)/n;
+    for(let i=0;i<n;i++) addBox(m, x1,x2, y1,y2, z1+i*st, z1+(i+1)*st, color,type);
+    return;
+  }
+  partBegin(m);
   const b = m.verts.length;
   m.verts.push([x1,y1,z1],[x2,y1,z1],[x2,y1,z2],[x1,y1,z2]);   // 0-3 底
   m.verts.push([x1,y2,z1],[x2,y2,z1],[x2,y2,z2],[x1,y2,z2]);   // 4-7 顶
@@ -160,11 +199,13 @@ function addBox(m,x1,x2,y1,y2,z1,z2,color,type){
   face(m,[b+2,b+1,b+5,b+6],color,type);   // 右 +x
   face(m,[b+7,b+6,b+5,b+4],color,type);   // 顶 +y
   face(m,[b+0,b+1,b+2,b+3],color,type);   // 底 -y
+  partEnd(m);
 }
 
 /* 四坡屋顶（庑殿顶） */
 function addRoof(m,x1,x2,z1,z2,yb,yr,ridgeLen,color,type){
   const zc=(z1+z2)/2, r=(x2-x1-ridgeLen)/2;
+  partBegin(m);
   const b=m.verts.length;
   m.verts.push([x1,yb,z1],[x2,yb,z1],[x2,yb,z2],[x1,yb,z2]);  // 0-3 檐口
   m.verts.push([x1+r,yr,zc],[x2-r,yr,zc]);                    // 4-5 正脊
@@ -172,6 +213,7 @@ function addRoof(m,x1,x2,z1,z2,yb,yr,ridgeLen,color,type){
   face(m,[b+1,b+0,b+4,b+5],color,type);   // 后坡
   face(m,[b+0,b+3,b+4],color,type);       // 左山面
   face(m,[b+2,b+1,b+5],color,type);       // 右山面
+  partEnd(m);
 }
 
 /* 两段折线坡屋顶（中式举折：上陡下缓） */
@@ -179,6 +221,7 @@ function addRoofCurved(m,x1,x2,z1,z2,yb,ym,yr,ridgeLen,color,type){
   const zc=(z1+z2)/2;
   const hd=(x2-x1-ridgeLen)/2, vd=(z2-z1)/2;
   const inx=hd*0.65, inz=vd*0.65;
+  partBegin(m);
   const b=m.verts.length;
   m.verts.push([x1,yb,z1],[x2,yb,z1],[x2,yb,z2],[x1,yb,z2]);            // 0-3 檐口
   m.verts.push([x1+inx,ym,z1+inz],[x2-inx,ym,z1+inz],[x2-inx,ym,z2-inz],[x1+inx,ym,z2-inz]); // 4-7 中折
@@ -191,10 +234,12 @@ function addRoofCurved(m,x1,x2,z1,z2,yb,ym,yr,ridgeLen,color,type){
   face(m,[b+4,b+7,b+8],color,type);       // 左山上段
   face(m,[b+2,b+1,b+5,b+6],color,type);   // 右山下段
   face(m,[b+6,b+5,b+9],color,type);       // 右山上段
+  partEnd(m);
 }
 
 /* 不规则多面体（景石） */
 function addRock(m,cx,cz,baseY,rx,ry,rz,color){
+  partBegin(m);
   const b=m.verts.length, n=7, pts=[];
   for(let i=0;i<n;i++){
     const a=i/n*Math.PI*2;
@@ -205,11 +250,13 @@ function addRock(m,cx,cz,baseY,rx,ry,rz,color){
   const ti=vert(m,top), bi=vert(m,bot);
   const pi=pts.map(p=>vert(m,p));
   for(let i=0;i<n;i++){ const j=(i+1)%n; face(m,[pi[i],pi[j],ti],color,'rock'); face(m,[pi[j],pi[i],bi],color,'rock'); }
+  partEnd(m);
 }
 
 /* 攒尖顶（四角锥） */
 function addPyramid(m,x1,x2,z1,z2,yb,yr,color,type){
   if(x2<x1){const t=x1;x1=x2;x2=t;} if(z2<z1){const t=z1;z1=z2;z2=t;}
+  partBegin(m);
   const b=m.verts.length;
   m.verts.push([x1,yb,z1],[x2,yb,z1],[x2,yb,z2],[x1,yb,z2]);
   const a=vert(m,[(x1+x2)/2,yr,(z1+z2)/2]);
@@ -217,6 +264,7 @@ function addPyramid(m,x1,x2,z1,z2,yb,yr,color,type){
   face(m,[b+2,b+1,a],color,type);
   face(m,[b+1,b+0,a],color,type);
   face(m,[b+0,b+3,a],color,type);
+  partEnd(m);
 }
 
 /* 攒尖顶的腰檐（四棱台，用于重檐） */
@@ -224,6 +272,7 @@ function addFrustumRoof(m,x1,x2,z1,z2,yb,yt,ts,color,type){
   if(x2<x1){const t=x1;x1=x2;x2=t;} if(z2<z1){const t=z1;z1=z2;z2=t;}
   const cx=(x1+x2)/2, cz=(z1+z2)/2;
   const hx=(x2-x1)/2*ts, hz=(z2-z1)/2*ts;
+  partBegin(m);
   const b=m.verts.length;
   m.verts.push([x1,yb,z1],[x2,yb,z1],[x2,yb,z2],[x1,yb,z2]);
   m.verts.push([cx-hx,yt,cz-hz],[cx+hx,yt,cz-hz],[cx+hx,yt,cz+hz],[cx-hx,yt,cz+hz]);
@@ -232,6 +281,7 @@ function addFrustumRoof(m,x1,x2,z1,z2,yb,yt,ts,color,type){
   face(m,[b+0,b+3,b+7,b+4],color,type);
   face(m,[b+2,b+1,b+5,b+6],color,type);
   face(m,[b+7,b+6,b+5,b+4],color,type);
+  partEnd(m);
 }
 
 /* 屋脊沿 Z 轴的两段折坡屋顶（风雨桥长廊） */
@@ -240,6 +290,7 @@ function addRoofCurvedZ(m,x1,x2,z1,z2,yb,ym,yr,ridgeLen,color,type){
   const xc=(x1+x2)/2, zc=(z1+z2)/2;
   const hd=(x2-x1)/2, vd=(z2-z1-ridgeLen)/2;
   const dx=hd*0.62, dz=vd*0.62;
+  partBegin(m);
   const b=m.verts.length;
   m.verts.push([x1,yb,z1],[x2,yb,z1],[x2,yb,z2],[x1,yb,z2]);   // 0-3 檐口
   m.verts.push([x1+dx,ym,z1+dz],[x2-dx,ym,z1+dz],[x2-dx,ym,z2-dz],[x1+dx,ym,z2-dz]); // 4-7 中折
@@ -252,6 +303,7 @@ function addRoofCurvedZ(m,x1,x2,z1,z2,yb,ym,yr,ridgeLen,color,type){
   face(m,[b+5,b+4,b+8],color,type);       // 南山面上段
   face(m,[b+3,b+2,b+6],color,type);       // 北山面下段
   face(m,[b+7,b+6,b+9],color,type);       // 北山面上段
+  partEnd(m);
 }
 
 /* ============================================================
@@ -286,96 +338,118 @@ const COL = {
 function buildGate(){
   const m = newMesh();
 
-  /* 台基 */
+  /* ================= 台基与台阶 ================= */
   addBox(m, -31,31, 0,0.6, -5.8,5.8, COL.base, 'stone');
-  /* 台阶（前方三级） */
   for(let i=0;i<3;i++) addBox(m, -11,11, 0.1*(i+1), 0.1*(i+2), 5.8+i*0.6, 6.6+i*0.6, COL.wain, 'plain');
 
-  /* 两侧实墙 */
+  /* ================= 下段 0.6~10.3：实墙 + 立柱 ================= */
   addBox(m, -28,-22, 0.6,10.3, -3.5,3.5, COL.stone, 'stone');
   addBox(m,  22, 28, 0.6,10.3, -3.5,3.5, COL.stone, 'stone');
 
-  /* 四根立柱 */
   const cols = [[-22,-18.5],[-10.5,-7],[7,10.5],[18.5,22]];
   cols.forEach(function(c){ addBox(m, c[0],c[1], 0.6,10.3, -3.7,3.7, COL.stone, 'stone'); });
 
-  /* 门楣 */
+  /* 门楣（正反同高） */
   addBox(m, -7,7, 9.7,10.3, -3.5,3.5, COL.stone2, 'stone');
   addBox(m, -18.5,-10.5, 8.7,10.3, -3.5,3.5, COL.stone2, 'stone');
   addBox(m,  10.5,18.5, 8.7,10.3, -3.5,3.5, COL.stone2, 'stone');
 
-  /* 门洞上沿深色阴影梁 */
-  addBox(m, -7,7, 9.5,9.7, -3.4,3.4, COL.inner, 'plain');
-  addBox(m, -18.5,-10.5, 8.5,8.7, -3.4,3.4, COL.inner, 'plain');
-  addBox(m,  10.5,18.5, 8.5,8.7, -3.4,3.4, COL.inner, 'plain');
+  /* 门洞上沿阴影梁：正反两面都要，否则从背面看门洞顶是亮的 */
+  addBox(m, -7,7, 9.5,9.7, -3.42,3.42, COL.inner, 'plain');
+  addBox(m, -18.5,-10.5, 8.5,8.7, -3.42,3.42, COL.inner, 'plain');
+  addBox(m,  10.5,18.5, 8.5,8.7, -3.42,3.42, COL.inner, 'plain');
 
-  /* 门楣金色装饰横带 */
-  addBox(m, -7.45,7.45, 9.02,9.62, 3.52,3.72, COL.gold, 'gold');
-  addBox(m, -18.95,-10.05, 8.02,8.62, 3.52,3.72, COL.gold, 'gold');
-  addBox(m,  10.05,18.95, 8.02,8.62, 3.52,3.72, COL.gold, 'gold');
-
-  /* 柱面金色镂空浮雕板 */
-  [[-20.25],[-8.75],[8.75],[20.25]].forEach(function(c){
-    addBox(m, c[0]-0.78,c[0]+0.78, 1.1,8.9, 3.7,3.88, COL.gold2, 'carve');
+  /* 门楣金色横带：正反两面，嵌入 0.06 贴牢，避免与门楣正面共面闪烁 */
+  [[3.44,3.64],[-3.64,-3.44]].forEach(function(z){
+    addBox(m, -7.45,7.45, 9.02,9.62, z[0],z[1], COL.gold, 'gold');
+    addBox(m, -18.95,-10.05, 8.02,8.62, z[0],z[1], COL.gold, 'gold');
+    addBox(m,  10.05,18.95, 8.02,8.62, z[0],z[1], COL.gold, 'gold');
   });
 
-  /* ---------- 门楣以上：实心墙身 ----------
-     柱顶 10.3 到檐下 14.15 必须是一整块实体，
-     否则从斜侧看会露出柱顶与屋檐之间的空档，屋檐像浮在空中。 */
-  addBox(m, -28,28, 10.3,14.15, -3.9,3.9, COL.stone2, 'stone');
-  /* 两侧实墙同步加高到檐下，与中部墙身齐平 */
-  addBox(m, -28,-22, 10.3,14.15, -3.5,3.5, COL.stone, 'stone');
-  addBox(m,  22, 28, 10.3,14.15, -3.5,3.5, COL.stone, 'stone');
-  /* 正面墙身略退，让装饰层有贴附面 */
-  addBox(m, -28,28, 10.3,14.15, 3.60,3.92, COL.stone2, 'stone');
+  /* 柱面金色浮雕板：正反两面各一块 */
+  [[-20.25],[-8.75],[8.75],[20.25]].forEach(function(c){
+    addBox(m, c[0]-0.78,c[0]+0.78, 1.1,8.9,  3.64,3.86, COL.gold2, 'carve');
+    addBox(m, c[0]-0.78,c[0]+0.78, 1.1,8.9, -3.86,-3.64, COL.gold2, 'carve');
+  });
 
-  /* 白色镂空挂落带（贴在墙身正面） */
-  addBox(m, -28,28, 10.34,11.32, 3.92,4.06, COL.white, 'lattice');
+  /* ================= 上段 10.3~14.15：实心墙身 =================
+     横向切成 14 段而不是一整块：
+     画家算法用「面片中心深度」排序，若墙体是一整块 56m 宽的面，
+     中心固定在 x=0，相机偏向一侧时，远侧的半条墙会盖住贴在上面的装饰带
+     （左侧蓝枋整条消失就是这么来的）。切段后每段中心与装饰对齐，排序正确。
+     相邻段贴合处是反向共面，背面剔除后不会打架。 */
+  for(let i=0;i<14;i++){
+    const x1 = -28 + i*4;
+    addBox(m, x1, x1+4, 10.3,14.15, -3.9,3.9, COL.stone2, 'stone');
+  }
 
-  /* 金色斗拱排（中央让位给匾额），沿正面逐朵出挑 */
+  /* 装饰带统一从墙面 3.9 / -3.9 / ±28 向外长，背面嵌入 0.05 贴牢 */
+  const FZ = 3.9, BZ = -3.9, FX = 28, IN = 0.05;
+  function band(y1,y2,dep,color,type,side,z1,z2){
+    if(side==='f') addBox(m, z1!==undefined?z1:-FX, z2!==undefined?z2:FX, y1,y2, FZ-IN, FZ+dep, color, type);
+    if(side==='b') addBox(m, z1!==undefined?z1:-FX, z2!==undefined?z2:FX, y1,y2, BZ-dep, BZ+IN, color, type);
+    if(side==='l') addBox(m, -FX-dep, -FX+IN, y1,y2, -3.85,3.85, color, type);
+    if(side==='r') addBox(m,  FX-IN,  FX+dep, y1,y2, -3.85,3.85, color, type);
+  }
+
+  /* --- 白色镂空挂落：四面一圈，正面中央让位匾额 --- */
+  band(10.34,11.32, 0.14, COL.white, 'lattice', 'b');
+  band(10.34,11.32, 0.14, COL.white, 'lattice', 'l');
+  band(10.34,11.32, 0.14, COL.white, 'lattice', 'r');
+  band(10.34,11.32, 0.14, COL.white, 'lattice', 'f', -FX, -7.35);
+  band(10.34,11.32, 0.14, COL.white, 'lattice', 'f',  7.35, FX);
+
+  /* --- 金色斗拱：正反两面逐朵出挑，侧面各三朵 --- */
   for(let x=-27.4; x<=27.4; x+=2.6){
     if(Math.abs(x) < 7.6) continue;
-    addBox(m, x-0.6,x+0.6, 11.32,12.45, 3.92,4.42, COL.gold, 'gold');
+    addBox(m, x-0.6,x+0.6, 11.32,12.45, FZ-IN, FZ+0.50, COL.gold, 'gold');
+    addBox(m, x-0.6,x+0.6, 11.32,12.45, BZ-0.50, BZ+IN, COL.gold, 'gold');
   }
-  /* 斗拱在两端转角处补一朵，避免侧视断开 */
-  [[-27.9],[-24.8],[24.8],[27.9]].forEach(function(c){
-    addBox(m, c[0]-0.75,c[0]+0.75, 11.32,12.45, -4.30,4.42, COL.gold, 'gold');
+  [-2.4,0,2.4].forEach(function(cz){
+    addBox(m, -FX-0.50,-FX+IN, 11.32,12.45, cz-0.62,cz+0.62, COL.gold, 'gold');
+    addBox(m,  FX-IN,  FX+0.50, 11.32,12.45, cz-0.62,cz+0.62, COL.gold, 'gold');
   });
 
-  /* 蓝底金龙彩绘枋（正面 + 两侧转角包边） */
-  addBox(m, -28.3,28.3, 12.45,14.15, 3.92,4.16, COL.blue, 'blue');
-  addBox(m, -28.3,-27.9, 12.45,14.15, -4.16,4.16, COL.blue, 'blue');
-  addBox(m,  27.9, 28.3, 12.45,14.15, -4.16,4.16, COL.blue, 'blue');
-  [-24.4,-18.3,-12.2,-6.1,6.1,12.2,18.3,24.4].forEach(function(cx){
-    addBox(m, cx-2.5,cx+2.5, 12.6,14.0, 4.16,4.26, COL.gold2, 'dragon');
+  /* --- 蓝底金龙彩绘枋 ---
+     前后两条延长到 ±28.35 直接包住转角，左右两条只到 z=±3.85，
+     角部由前后条独占，四条互不重叠，避免转角出现缺口或共面闪烁 */
+  addBox(m, -28.35,-7.35, 12.45,14.15, FZ-IN, FZ+0.22, COL.blue, 'blue');
+  addBox(m,  7.35, 28.35, 12.45,14.15, FZ-IN, FZ+0.22, COL.blue, 'blue');
+  addBox(m, -28.35, 28.35, 12.45,14.15, BZ-0.22, BZ+IN, COL.blue, 'blue');
+  addBox(m, -28.35,-27.95, 12.45,14.15, -3.85,3.85, COL.blue, 'blue');
+  addBox(m,  27.95, 28.35, 12.45,14.15, -3.85,3.85, COL.blue, 'blue');
+
+  /* 金龙纹板：避开中央匾额位置 */
+  [-24.4,-18.3,-12.2,12.2,18.3,24.4].forEach(function(cx){
+    addBox(m, cx-2.5,cx+2.5, 12.6,14.0, FZ+0.22, FZ+0.30, COL.gold2, 'dragon');
+    addBox(m, cx-2.5,cx+2.5, 12.6,14.0, BZ-0.30, BZ-0.22, COL.gold2, 'dragon');
   });
+  /* 背面中央补一块龙纹，背面不至于空荡荡 */
+  addBox(m, -2.5,2.5, 12.6,14.0, BZ-0.30, BZ-0.22, COL.gold2, 'dragon');
 
-  /* 檐下望板 + 檐口厚度：从彩画枋顶 14.15 直通檐口 14.70，封成实心，
-     仰视时看到的是深色檐底，不会透空 */
-  addBox(m, -35.5,35.5, 14.15,14.70, -7.6,7.6, '#4a545c', 'plain');
+  /* --- 匾额：填满正面中央缺口，金框在外、蓝面再凸一点 --- */
+  addBox(m, -7.35,7.35, 10.34,14.15, FZ-IN, FZ+0.30, COL.gold, 'plain');
+  addBox(m, -6.9,6.9, 10.7,13.9, FZ+0.24, FZ+0.36, '#123a73', 'plaque');
 
-  /* 大屋顶（庑殿顶·举折曲线），檐口压住望板 */
+  /* ================= 檐下望板：封底，仰视不再透空 ================= */
+  addBox(m, -35.2,35.2, 14.15,14.70, -7.15,7.15, '#4a545c', 'soffit');
+
+  /* ================= 大屋顶 ================= */
   addRoofCurved(m, -35.5,35.5, -7.6,7.6, 14.70,17.95,21.2, 46, COL.tile, 'roof');
-  /* 檐口厚度：四周一圈深色瓦当板 */
+  /* 檐口厚度：四周一圈 */
   addBox(m, -35.9,35.9, 13.95,14.85, 7.2,7.8, '#67777f', 'plain');
   addBox(m, -35.9,35.9, 13.95,14.85, -7.8,-7.2, '#67777f', 'plain');
   addBox(m, -35.9,-35.3, 13.95,14.85, -7.6,7.6, '#67777f', 'plain');
   addBox(m,  35.3, 35.9, 13.95,14.85, -7.6,7.6, '#67777f', 'plain');
-  /* 正脊 */
+  /* 正脊与鸱吻 */
   addBox(m, -23.2,23.2, 21.05,21.75, -0.75,0.75, '#5f6f79', 'ridge');
-  /* 鸱吻 */
   addBox(m, -24.1,-23.2, 21.05,21.85, -0.55,0.55, '#5f6f79', 'ridge');
   addBox(m,  23.2, 24.1, 21.05,21.85, -0.55,0.55, '#5f6f79', 'ridge');
-  /* 檐角翘头：紧贴角点的小块，只做轻微起翘，不做外挑悬空件 */
+  /* 檐角翘头：贴角，收在檐口板内侧，不外挑 */
   [[-1,1],[1,1],[-1,-1],[1,-1]].forEach(function(s){
     const sx=s[0], sz=s[1];
-    /* addBox 内部会自动重排 x1/x2、z1/z2，负号可直接相乘 */
-    addBox(m, sx*35.5, sx*34.4, 14.70, 15.28, sz*7.6, sz*6.5, COL.tile2, 'plain');
+    addBox(m, sx*35.25, sx*34.4, 14.70, 15.28, sz*7.12, sz*6.5, COL.tile2, 'plain');
   });
-
-  /* 匾额（最前） */
-  addBox(m, -6.9,6.9, 10.7,13.95, 4.06,4.28, '#123a73', 'plaque');
-  addBox(m, -7.3,7.3, 10.4,14.25, 3.98,4.06, COL.gold, 'plain');
 
   return m;
 }
@@ -979,6 +1053,16 @@ function draw(){
   faceRenderList.length = 0;
 
   /* 收集所有可见面 */
+  const partZ = new Map();
+  function layerOf(t){
+    if(t==='soffit') return -1;   // 檐底望板：永远先画，避免盖住屋面
+    if(t==='lattice'||t==='gold'||t==='blue'||t==='carve'||t==='dragon'||t==='plaque'||t==='flagtex') return 1;
+    return 0;
+  }
+  /* 贴面装饰必须稳定地压在宿主表面之上。
+     用最近点排序时，4 米宽的墙段其包围盒最近角可能比 1 米宽的斗拱还靠前，
+     于是墙把斗拱盖住。给装饰一个足够大的前移量，让它总是后画。 */
+  const LAYER_BIAS = 8;
   for(let mi=0; mi<meshes.length; mi++){
     const m = meshes[mi];
     for(let fi=0; fi<m.faces.length; fi++){
@@ -1019,12 +1103,54 @@ function draw(){
       const fog = clamp((depth-130)/620, 0, 0.52);
       const fill = shadeFog(f.c, k, fog);
 
-      faceRenderList.push({ pts:pts, fill:fill, color:f.c, type:f.t, depth: depth, n:n, uv:f.x });
+      /* 主排序键：所属部件的中心深度。整个部件共用一个键，
+         不会出现"同一条装饰带这一段比墙近、那一段比墙远"的抖动。 */
+      let pk, pd;
+      if(f.g !== undefined && m.parts[f.g]){
+        pk = mi*65536 + f.g;
+        let pz = partZ.get(pk);
+        if(pz === undefined){
+          /* 用包围盒八个角里离相机最近的那个深度。
+             部件中心深度在斜视时偏差很大：70 米长的屋顶中心永远在中轴，
+             而切成 6 段的望板每段中心就在自己位置上，
+             中心键会让近段的望板盖住整片屋面。最近点键没有这个问题。 */
+          const bb = m.parts[f.g].b;
+          let mn = 1e9;
+          for(let a=0;a<8;a++){
+            const c2 = toCam([ (a&1)?bb[3]:bb[0], (a&2)?bb[4]:bb[1], (a&4)?bb[5]:bb[2] ]);
+            if(c2[2] < mn) mn = c2[2];
+          }
+          pz = Math.max(mn, 1);
+          partZ.set(pk, pz);
+        }
+        pd = pz;
+      } else {
+        pk = -1 - (mi*100000 + fi);
+        pd = depth;
+      }
+      pd -= layerOf(f.t) * LAYER_BIAS;   // 贴面装饰稳定后画
+
+      faceRenderList.push({ pts:pts, fill:fill, color:f.c, type:f.t, depth: depth, n:n, uv:f.x, pk:pk, pd:pd });
     }
   }
 
-  /* 画家算法：远 → 近 */
-  faceRenderList.sort(function(a,b){ return b.depth - a.depth; });
+  /* 两级排序：部件从远到近；部件内部再从远到近 */
+  const gmap = new Map();
+  for(let i=0;i<faceRenderList.length;i++){
+    const F = faceRenderList[i];
+    let G = gmap.get(F.pk);
+    if(!G){ G = { pd:F.pd, items:[] }; gmap.set(F.pk, G); }
+    G.items.push(F);
+  }
+  const groups = [];
+  gmap.forEach(function(G){ groups.push(G); });
+  groups.sort(function(a,b){ return b.pd - a.pd; });
+  faceRenderList.length = 0;
+  for(let gi=0; gi<groups.length; gi++){
+    const it = groups[gi].items;
+    if(it.length > 1) it.sort(function(a,b){ return b.depth - a.depth; });
+    for(let k=0;k<it.length;k++) faceRenderList.push(it[k]);
+  }
 
   /* 地面阴影（门楼投在地面上的暗块） */
   ctx.save();
@@ -1053,6 +1179,10 @@ function draw(){
     ctx.stroke();
 
     /* 细节 */
+    if(p.length===3 && F.type==='roof'){
+      /* 庑殿顶两端的撒头是三角形，不画瓦纹会像一块破洞 */
+      drawRoofTiles(p[0],p[1],p[2],p[2], 13);
+    }
     if(p.length===4){
       if(F.type==='roof')   drawRoofTiles(p[0],p[1],p[2],p[3], 62);
       else if(F.type==='stone')  drawStoneLines(p[0],p[1],p[2],p[3]);
