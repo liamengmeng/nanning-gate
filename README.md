@@ -19,7 +19,7 @@ https://ada1cbaa4fa9ebfee.app.workbuddy.host/?sharecode=W6LL575TYS
 └── selected/         # 实景照片素材
     ├── 01_校园导览图.jpg
     ├── ...
-    ├── 18_校园湖景航拍.jpg
+    ├── 18_校园全景大图.jpg
     └── list.json     # 照片与分类的映射
 ```
 
