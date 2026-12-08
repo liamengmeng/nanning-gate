@@ -334,7 +334,7 @@ function partEnd(m){
 const SEG_MAX = 8;
 function addBox(m,x1,x2,y1,y2,z1,z2,color,type){
   if(x2<x1){const t=x1;x1=x2;x2=t;} if(y2<y1){const t=y1;y1=y2;y2=t;} if(z2<z1){const t=z1;z1=z2;z2=t;}
-  const textured = (type==='plaque'||type==='flagtex'||type==='lattice'||type==='carve'||type==='dragon'||type==='blue');
+  const textured = (type==='plaque'||type==='flagtex'||type==='lattice'||type==='carve'||type==='dragon'||type==='blue'||type==='sign');
   if(!textured && x2-x1 > SEG_MAX){
     const n = Math.ceil((x2-x1)/SEG_MAX), st = (x2-x1)/n;
     for(let i=0;i<n;i++) addBox(m, x1+i*st, x1+(i+1)*st, y1,y2, z1,z2, color,type);
@@ -555,23 +555,54 @@ function buildGate(){
 }
 
 function buildLibrary(){
+  /* 照实景照片 06/07 还原：巨大平顶悬挑檐 + 米色花岗岩塔身 + 竖条绿玻璃窗带
+     + 金色百叶「圖書館」匾带 + 两层柱廊裙房 + 两侧单层柱廊翼 + 台前大台阶 */
   const m = newMesh();
-  const z = -246, w = 23, d = 15;
-  addBox(m, -w-8, w+8, -0.1,1.8, z-d-8, z+d+7, '#c6c2b6', 'stone');
-  addBox(m, -w, w, 1.8,35.2, z-d, z+d, '#d8d6cf', 'wall');
-  for(let i=-5;i<=5;i++) addBox(m, i*4.0-1.05, i*4.0+1.05, 3.4,33.6, z+d, z+d+0.22, '#5d8090', 'plain');
-  addBox(m, -9.5, 9.5, 1.8,24, z+d, z+d+2.6, '#93b2be', 'wall');
-  addBox(m, -6.2, 6.2, 1.8,9.2, z+d+2.6, z+d+3.3, '#e6e4dc', 'plain');
-  for(let i=0;i<4;i++) addBox(m, -10,10, 1.8-(i+1)*0.4, 1.8-i*0.4, z+d+3.3+i*0.8, z+d+4.1+i*0.8, '#cfcabe', 'plain');
-  addBox(m, -w-16, -w-1.5, 1.8,21, z-d+4, z+d-3, '#cfccc3', 'wall');
-  addBox(m,  w+1.5, w+16, 1.8,21, z-d+4, z+d-3, '#cfccc3', 'wall');
-  for(let i=0;i<4;i++){
-    addBox(m, -w-14+i*3.4, -w-13.2+i*3.4, 4.5,19.2, z+d-3, z+d-2.78, '#6b8894', 'plain');
-    addBox(m,  w+13.2+i*3.4, w+14+i*3.4, 4.5,19.2, z+d-3, z+d-2.78, '#6b8894', 'plain');
+  const z = -246;                                   // 局部中心（后续由 moveMesh 平移到真实位置）
+  const STONE = '#c8b49c';                          // 米色花岗岩
+  /* ---- 台基与台前大台阶 ---- */
+  addBox(m, -45,45, 0,0.6, z-28,z+28, '#c6c2b6', 'stone');
+  for(let i=0;i<3;i++)
+    addBox(m, -16,16, 0,0.45-i*0.15, z+28+i*0.7,z+28.7+i*0.7, '#c6c2b6', 'stone');
+  /* ---- 两侧单层柱廊翼：绿玻璃幕 + 石柱 + 檐口 ---- */
+  addBox(m, -43.5,-30, 0.6,7.0, z-16,z+16, '#ffffff', 'libglass');
+  addBox(m,  30,43.5,  0.6,7.0, z-16,z+16, '#ffffff', 'libglass');
+  for(let x=-43;x<=43;x+=6){
+    if(Math.abs(x)<31) continue;                    // 中段被裙房遮住，跳过
+    addBox(m, x-0.6,x+0.6, 0.6,7.0, z+16,z+17.0, STONE, 'plain');
+    addBox(m, x-0.6,x+0.6, 0.6,7.0, z-17.0,z-16, STONE, 'plain');
   }
-  addBox(m, -w-2.8, w+2.8, 34.6,35.4, z-d-2.8, z+d+2.8, '#6f7f89', 'plain');
-  addRoofCurved(m, -w-2.8, w+2.8, z-d-2.8, z+d+2.8, 35.4, 38.6, 41.8, 32, '#83949e', 'roof');
-  addBox(m, -16,16, 41.4,42.1, z-0.9, z+0.9, '#65757f', 'ridge');
+  addBox(m, -44,-30, 7.0,7.8, z-17,z+17, '#b3a08a', 'plain');
+  addBox(m,  30,44,  7.0,7.8, z-17,z+17, '#b3a08a', 'plain');
+  /* ---- 两层裙房：柱廊 + 檐口 + 露台女儿墙 ---- */
+  addBox(m, -30,30, 0.6,9.6, z-22,z+22, '#ffffff', 'libglass');
+  for(let x=-30;x<=30;x+=6){
+    addBox(m, x-0.7,x+0.7, 0.6,9.6, z+22,z+23.2, STONE, 'plain');
+    addBox(m, x-0.7,x+0.7, 0.6,9.6, z-23.2,z-22, STONE, 'plain');
+  }
+  for(let zz=-22;zz<=22;zz+=4){
+    addBox(m, 30,31.2, 0.6,9.6, zz-0.7,zz+0.7, STONE, 'plain');
+    addBox(m, -31.2,-30, 0.6,9.6, zz-0.7,zz+0.7, STONE, 'plain');
+  }
+  addBox(m, -31.6,31.6, 9.6,10.4, z-23.6,z+23.6, '#b3a08a', 'plain');       // 檐口
+  addBox(m, -31.6,31.6, 10.4,11.4, z-23.6,z-22.8, STONE, 'plain');          // 露台女儿墙（四面环）
+  addBox(m, -31.6,31.6, 10.4,11.4, z+22.8,z+23.6, STONE, 'plain');
+  addBox(m, 30.8,31.6, 10.4,11.4, z-22.8,z+22.8, STONE, 'plain');
+  addBox(m, -31.6,-30.8, 10.4,11.4, z-22.8,z+22.8, STONE, 'plain');
+  /* ---- 塔身：libwin 竖条窗带（一瓦片 = 一开间×一层，4 m） ---- */
+  addBox(m, -24,24, 11.4,35.4, z-17,z+17, '#ffffff', 'libwin');
+  /* 四角宽石垛 */
+  addBox(m, 21.5,24.6, 11.4,35.4, z+14.5,z+17.6, STONE, 'plain');
+  addBox(m, -24.6,-21.5, 11.4,35.4, z+14.5,z+17.6, STONE, 'plain');
+  addBox(m, 21.5,24.6, 11.4,35.4, z-17.6,z-14.5, STONE, 'plain');
+  addBox(m, -24.6,-21.5, 11.4,35.4, z-17.6,z-14.5, STONE, 'plain');
+  /* ---- 金色百叶「圖書館」匾带（南面中段凸出） ---- */
+  addBox(m, -12,12, 19.4,26.2, z+16.6,z+17.9, '#a8823e', 'plain');
+  addBox(m, -11.4,11.4, 20.0,25.6, z+17.9,z+18.05, '#d9b46a', 'sign');
+  /* ---- 巨大平顶悬挑檐：檐底阴影带 + 厚檐板 + 顶板 ---- */
+  addBox(m, -30.6,30.6, 35.0,35.8, z-23.6,z+23.6, '#8f8272', 'plain');
+  addBox(m, -30,30, 35.8,39.4, z-23,z+23, '#cfc0ab', 'plain');
+  addBox(m, -28.5,28.5, 39.4,40.4, z-21.5,z+21.5, '#b7a894', 'plain');
   return m;
 }
 
@@ -923,52 +954,115 @@ function mixWhite(hex, t){
   c.lerp(new THREE.Color(0xffffff), t);
   return '#'+c.getHexString();
 }
+/* 确定性抖动：由建筑坐标得 0..1，同一楼每次加载颜色一致 */
+function bjit(a,b){ const s=Math.sin(a*12.9898+b*78.233)*43758.5453; return s-Math.floor(s); }
+const ROOF_COLS = ['#87949c','#7e8c95','#8d989f','#828f98'];   // 屋面瓦色微调池
 
-/* 通用教学楼：台基 + facade 墙身 + 檐口 + 灰蓝庑殿顶 + 南面门厅 */
-function addTeaching(m, r, h, color){
+/* ---- 楼号牌：生成器内登记，组装阶段统一建网格 ---- */
+const PLATES = [];                       // {cx, z, y, text, bw}
+function plateAt(cx, z2, y, text, bw){
+  if(text) PLATES.push({cx:cx, z:z2+0.14, y:y, text:text, bw:bw});
+}
+/* 楼名（取自平面图 B 表注释） */
+const BLDG_NAME = {
+  admin:'行政楼', complex:'综合楼',
+  fuwenA:'敷文园A座', fuwenB:'敷文园B座', fuwenC:'敷文园C座',
+  fuwenD:'敷文园D座', fuwenE:'敷文园E座', fuwenF:'敷文园F座',
+  nanguiguA:'南硅谷A座', nanguiguB:'南硅谷B座', nanguiguC:'南硅谷C座',
+  nanguiguD:'南硅谷D座', nanguiguE:'南硅谷E座',
+  chuangye:'大学生创业园',
+  xinwenke:'新文科大楼', xingongke:'新工科大楼',
+  dongmeng:'东盟交通实验室', huada:'华大产业学院',
+  training:'体育训练馆', activity:'学生活动中心',
+  yingxiong:'英雄馆', zhizao:'智能制造创新中心',
+  canteen1:'第一食堂', canteen2:'第二食堂', canteen3:'第三食堂',
+  zhenlong:'镇龙社区卫生服务中心', aqi:'阿七美食城', foodstreet:'美食街',
+  wlg1:'卧龙岗1栋', wlg2:'卧龙岗2栋', wlg3:'卧龙岗3栋',
+  wlg4:'卧龙岗4栋', wlg5:'卧龙岗5栋',
+  wlg6A:'卧龙岗6A栋', wlg6B:'卧龙岗6B栋',
+  wlg7:'卧龙岗7栋', wlg8:'卧龙岗8栋', wlg9:'卧龙岗9栋',
+  wlg10:'卧龙岗10栋', wlg11:'卧龙岗11栋', wlg12:'卧龙岗12栋',
+  yanyi:'演艺中心', kinder:'幼儿园',
+  xixi1:'西席苑1栋', xixi2:'西席苑2栋', xixi3:'西席苑3栋',
+  xixi4:'西席苑4栋', xixi5:'西席苑5栋', xixi6:'西席苑6栋'
+};
+
+/* 通用教学楼：台基 + facade 墙身 + 檐口 + 灰蓝庑殿顶 + 南面门厅（台阶/玻璃门/屋顶层设备/楼牌） */
+function addTeaching(m, r, h, color, name){
   const x1=r[0], z1=r[1], x2=r[2], z2=r[3];
   const cx=(x1+x2)/2, cz=(z1+z2)/2, w=x2-x1;
-  const wall = mixWhite(color, 0.65);
+  const wall = mixWhite(color, 0.58+bjit(x1,z1)*0.14);          // 墙色逐楼抖动
+  const roof = ROOF_COLS[Math.floor(bjit(z1,x2)*ROOF_COLS.length)];
   addBox(m, x1,x2, 0,0.8, z1,z2, '#c6c2b6', 'stone');
   addBox(m, x1,x2, 0.8,h, z1,z2, wall, 'facade');
   addBox(m, x1-0.6,x2+0.6, h,h+0.9, z1-0.6,z2+0.6, '#b9b5aa', 'plain');
   /* 屋脊沿长边：横长楼用庑殿顶（脊沿 X），竖长楼用脊沿 Z 的折坡顶 */
-  if(z2-z1 > x2-x1) addRoofCurvedZ(m, x1-1,x2+1, z1-1,z2+1, h+0.9, h+2.4, h+3.4, (z2-z1)*0.45, '#87949c', 'roof');
-  else              addRoof(m, x1-1,x2+1, z1-1,z2+1, h+0.9, h+3.4, w*0.45, '#87949c', 'roof');
+  if(z2-z1 > x2-x1) addRoofCurvedZ(m, x1-1,x2+1, z1-1,z2+1, h+0.9, h+2.4, h+3.4, (z2-z1)*0.45, roof, 'roof');
+  else              addRoof(m, x1-1,x2+1, z1-1,z2+1, h+0.9, h+3.4, w*0.45, roof, 'roof');
+  /* 屋顶层设备：水箱 + 空调机组（藏在檐口环上靠两端处） */
+  addBox(m, x1+1.5,x1+4.0, h+0.9,h+3.0, cz-1.3,cz+1.3, '#cfccc3', 'plain');
+  addBox(m, x2-5.5,x2-1.5, h+0.9,h+2.1, cz-1.0,cz+1.0, '#d8dad6', 'plain');
+  /* 南面门厅 + 玻璃门 + 三级台阶 */
   addBox(m, cx-4.5,cx+4.5, 0.8,5.2, z2,z2+2.2, '#cfd9dc', 'wall');
+  addBox(m, cx-3.6,cx+3.6, 0.9,3.4, z2+2.2,z2+2.35, '#e8eef0', 'glass');
   addBox(m, cx-5.5,cx+5.5, 5.2,5.8, z2,z2+2.6, '#b9b5aa', 'plain');
+  for(let i=0;i<3;i++)
+    addBox(m, cx-5.5,cx+5.5, 0,0.6-i*0.2, z2+2.35+i*0.55,z2+2.9+i*0.55, '#c6c2b6', 'stone');
+  plateAt(cx, z2, 6.4, name, w);
 }
 
-/* 宿舍板楼：facade 墙身 + 平屋顶女儿墙 + 楼梯间 + 门厅 */
-function addDorm(m, r, h, color){
+/* 宿舍板楼：dfacade 墙身（阳台/空调外机画进纹理）+ 女儿墙 + 楼梯间 + 太阳能热水器 + 门厅台阶 */
+function addDorm(m, r, h, color, name){
   const x1=r[0], z1=r[1], x2=r[2], z2=r[3];
-  const cx=(x1+x2)/2;
-  const wall = mixWhite(color, 0.65);
-  addBox(m, x1,x2, 0,h, z1,z2, wall, 'facade');
+  const cx=(x1+x2)/2, w=x2-x1;
+  const wall = mixWhite(color, 0.58+bjit(x1,z1)*0.14);
+  addBox(m, x1,x2, 0,h, z1,z2, wall, 'dfacade');
   addBox(m, x1-0.5,x2+0.5, h,h+0.8, z1-0.5,z2+0.5, '#b9b5aa', 'plain');
   addBox(m, x1+2,x1+6, h+0.8,h+3.4, z1+2,z1+6, '#cfccc3', 'plain');       // 楼梯间
   addBox(m, x2-6,x2-2, h+0.8,h+3.4, z1+2,z1+6, '#cfccc3', 'plain');
-  addBox(m, cx-3,cx+3, 0,3.2, z2,z2+1.6, '#cfd9dc', 'wall');              // 门厅
+  /* 屋顶太阳能热水器：集热板 + 水箱，按楼宽决定组数 */
+  const n = Math.max(2, Math.min(4, Math.round(w/22)));
+  for(let i=0;i<n;i++){
+    const sx = x1 + w*(i+0.5)/n;
+    addBox(m, sx-1.0,sx+1.0, h+0.8,h+0.95, z1+8,z1+10,   '#4a5a66', 'plain');   // 集热板（平放示意斜面）
+    addBox(m, sx-0.9,sx+0.9, h+0.95,h+1.5, z1+10.2,z1+11.4, '#d8dad6', 'plain'); // 水箱
+  }
+  /* 入口门厅 + 玻璃门 + 两级台阶 */
+  addBox(m, cx-3,cx+3, 0,3.2, z2,z2+1.6, '#cfd9dc', 'wall');
+  addBox(m, cx-2.2,cx+2.2, 0.1,2.6, z2+1.6,z2+1.72, '#e8eef0', 'glass');
+  addBox(m, cx-3.6,cx+3.6, 0,0.4, z2+1.72,z2+2.3, '#c6c2b6', 'stone');
+  addBox(m, cx-3.6,cx+3.6, 0,0.2, z2+2.3,z2+2.9,  '#c6c2b6', 'stone');
+  plateAt(cx, z2, 4.1, name, w);
 }
 
-/* 大跨场馆：wall 墙身 + 大跨平顶 + 檐口 + 入口雨棚 */
-function addHall(m, r, h, color){
+/* 大跨场馆：wall 墙身 + 南立面玻璃幕墙带 + 大跨平顶 + 入口雨棚玻璃门 */
+function addHall(m, r, h, color, name){
   const x1=r[0], z1=r[1], x2=r[2], z2=r[3];
-  const cx=(x1+x2)/2;
-  const wall = mixWhite(color, 0.65);
+  const cx=(x1+x2)/2, w=x2-x1;
+  const wall = mixWhite(color, 0.58+bjit(x1,z1)*0.14);
   addBox(m, x1,x2, 0,h, z1,z2, wall, 'wall');
+  /* 南立面玻璃幕墙带（入口两侧；窄楼放不下就跳过） */
+  if(x1+1.5 < cx-7.5){
+    addBox(m, x1+1.5,cx-7, 1.2,h-1.0, z2,z2+0.2, '#dfe8ec', 'glass');
+    addBox(m, cx+7,x2-1.5, 1.2,h-1.0, z2,z2+0.2, '#dfe8ec', 'glass');
+  }
   addBox(m, x1-0.7,x2+0.7, h,h+1.0, z1-0.7,z2+0.7, '#b9b5aa', 'plain');
   addBox(m, x1+1,x2-1, h+1.0,h+1.5, z1+1,z2-1, '#9aa2a6', 'plain');       // 屋面
   addBox(m, cx-6,cx+6, 0,4.6, z2,z2+3.0, '#cfd9dc', 'wall');              // 入口雨棚
+  addBox(m, cx-4.5,cx+4.5, 0.2,3.6, z2+3.0,z2+3.15, '#dfe8ec', 'glass');  // 雨棚下玻璃门
   addBox(m, cx-7,cx+7, 4.6,5.2, z2,z2+3.4, '#b9b5aa', 'plain');
+  plateAt(cx, z2, 6.0, name, w);
 }
 
-/* 低层长条楼：墙身 + 女儿墙 */
-function addLow(m, r, h, color){
+/* 低层长条楼：facade 墙身 + 女儿墙 + 玻璃门 */
+function addLow(m, r, h, color, name){
   const x1=r[0], z1=r[1], x2=r[2], z2=r[3];
-  const wall = mixWhite(color, 0.65);
+  const cx=(x1+x2)/2, w=x2-x1;
+  const wall = mixWhite(color, 0.58+bjit(x1,z1)*0.14);
   addBox(m, x1,x2, 0,h, z1,z2, wall, 'facade');
   addBox(m, x1-0.4,x2+0.4, h,h+0.7, z1-0.4,z2+0.4, '#b9b5aa', 'plain');
+  addBox(m, cx-2.5,cx+2.5, 0.1,Math.min(3.0,h-0.9), z2,z2+0.15, '#dfe8ec', 'glass');  // 入口玻璃门
+  plateAt(cx, z2, h-1.0, name, w);
 }
 
 /* [B 表键, 生成器, 高度(m, 按层数估), 图例色] */
@@ -1015,7 +1109,7 @@ function buildCampusBuildings(){
   const groups = {teach:newMesh(), dorm:newMesh(), hall:newMesh(), low:newMesh()};
   BUILD_DEF.forEach(function(d){
     const r = rectPx(B[d[0]][0],B[d[0]][1],B[d[0]][2],B[d[0]][3]);
-    GEN[d[1]](groups[d[1]], r, d[2], d[3]);
+    GEN[d[1]](groups[d[1]], r, d[2], d[3], BLDG_NAME[d[0]]);
   });
   MESHES.push({mesh:groups.teach, name:'教学科研楼'});
   MESHES.push({mesh:groups.dorm,  name:'宿舍楼'});
@@ -1066,15 +1160,103 @@ const texStone = (function(){
   g.beginPath(); g.moveTo(0,32); g.lineTo(64,32); g.stroke();
   return canvasTex(c);
 })();
-/* 教学楼立面：楼板线 + 竖向窗格 */
+/* 教学楼立面：一瓦片 = 一层楼，楼板带 + 两樘带框玻璃窗 + 高光 */
 const texFacade = (function(){
+  const {c,g} = makeCanvas(128);
+  g.fillStyle='#ffffff'; g.fillRect(0,0,128,128);
+  /* 楼板带（瓦片顶部） */
+  g.fillStyle='rgba(70,90,100,.14)'; g.fillRect(0,0,128,10);
+  g.strokeStyle='rgba(60,80,90,.35)'; g.lineWidth=2;
+  g.beginPath(); g.moveTo(0,11); g.lineTo(128,11); g.stroke();
+  /* 两樘窗：玻璃渐变 + 窗框 + 中梃 + 横档 + 斜向高光 */
+  for(let i=0;i<2;i++){
+    const x0=8+i*64;
+    const grd=g.createLinearGradient(0,20,0,86);
+    grd.addColorStop(0,'rgba(96,132,150,.85)');
+    grd.addColorStop(.5,'rgba(140,170,186,.7)');
+    grd.addColorStop(1,'rgba(70,100,120,.8)');
+    g.fillStyle=grd; g.fillRect(x0,20,48,66);
+    g.strokeStyle='rgba(40,56,66,.8)'; g.lineWidth=3; g.strokeRect(x0,20,48,66);
+    g.lineWidth=2;
+    g.beginPath(); g.moveTo(x0+24,20); g.lineTo(x0+24,86); g.stroke();   // 中梃
+    g.beginPath(); g.moveTo(x0,48); g.lineTo(x0+48,48); g.stroke();      // 横档
+    g.strokeStyle='rgba(255,255,255,.35)'; g.lineWidth=4;
+    g.beginPath(); g.moveTo(x0+6,80); g.lineTo(x0+20,24); g.stroke();    // 玻璃反光
+  }
+  /* 墙面细噪点，打破纯色塑料感 */
+  for(let i=0;i<60;i++){
+    g.fillStyle='rgba(90,96,96,.05)';
+    g.fillRect(Math.random()*128, Math.random()*128, 2, 2);
+  }
+  return canvasTex(c);
+})();
+/* 宿舍立面：一瓦片 = 一层，小窗 + 阳台栏杆 + 空调外机 */
+const texDorm = (function(){
+  const {c,g} = makeCanvas(128);
+  g.fillStyle='#ffffff'; g.fillRect(0,0,128,128);
+  g.fillStyle='rgba(70,90,100,.12)'; g.fillRect(0,0,128,8);
+  for(let i=0;i<2;i++){
+    const x0=10+i*64;
+    /* 卧室小窗 */
+    g.fillStyle='rgba(90,120,140,.75)'; g.fillRect(x0,16,20,28);
+    g.strokeStyle='rgba(40,56,66,.7)'; g.lineWidth=2; g.strokeRect(x0,16,20,28);
+    /* 阳台门 + 栏杆（竖杆 + 上下横杆） */
+    g.fillStyle='rgba(110,140,158,.6)'; g.fillRect(x0+26,16,20,40);
+    g.strokeStyle='rgba(40,56,66,.6)'; g.strokeRect(x0+26,16,20,40);
+    g.strokeStyle='rgba(70,80,84,.75)'; g.lineWidth=2;
+    g.beginPath(); g.moveTo(x0+24,56); g.lineTo(x0+48,56); g.stroke();
+    for(let b=x0+26;b<x0+48;b+=4){ g.beginPath(); g.moveTo(b,56); g.lineTo(b,68); g.stroke(); }
+    g.beginPath(); g.moveTo(x0+24,68); g.lineTo(x0+48,68); g.stroke();
+  }
+  /* 空调外机（每层一台，挂在左窗下方） */
+  g.fillStyle='rgba(212,214,210,.95)'; g.fillRect(14,88,16,12);
+  g.strokeStyle='rgba(90,96,96,.7)'; g.lineWidth=1.5; g.strokeRect(14,88,16,12);
+  g.beginPath(); g.arc(22,94,4,0,7); g.stroke();                          // 风扇圈
+  return canvasTex(c);
+})();
+/* 玻璃幕墙：大板块 + 分格缝 + 斜向反光 */
+const texGlass = (function(){
+  const {c,g} = makeCanvas(128);
+  const grd=g.createLinearGradient(0,0,128,128);
+  grd.addColorStop(0,'#9db8c6'); grd.addColorStop(.5,'#c3d6de'); grd.addColorStop(1,'#8aa8b8');
+  g.fillStyle=grd; g.fillRect(0,0,128,128);
+  g.strokeStyle='rgba(50,70,82,.8)'; g.lineWidth=4; g.strokeRect(0,0,128,128);
+  g.lineWidth=3;
+  g.beginPath(); g.moveTo(64,0); g.lineTo(64,128); g.moveTo(0,64); g.lineTo(128,64); g.stroke();
+  g.strokeStyle='rgba(255,255,255,.5)'; g.lineWidth=8;
+  g.beginPath(); g.moveTo(10,118); g.lineTo(118,10); g.stroke();
+  g.lineWidth=3;
+  g.beginPath(); g.moveTo(40,120); g.lineTo(120,40); g.stroke();
+  return canvasTex(c);
+})();
+/* 图书馆塔身：一瓦片 = 一开间×一层，宽石垛 + 竖条绿玻璃窗（照实景照片 07） */
+const texLibWin = (function(){
+  const {c,g} = makeCanvas(128);
+  g.fillStyle='#c9b7a0'; g.fillRect(0,0,128,128);                 // 米色花岗岩
+  g.strokeStyle='rgba(120,105,88,.5)'; g.lineWidth=2;
+  g.beginPath(); g.moveTo(40,0); g.lineTo(40,128); g.stroke();    // 石垛/窗交界
+  g.beginPath(); g.moveTo(0,64); g.lineTo(40,64); g.stroke();     // 石垛砌缝
+  const grd=g.createLinearGradient(44,0,124,0);                  // 绿玻璃横向渐变
+  grd.addColorStop(0,'#6f9484'); grd.addColorStop(.5,'#9dbfae'); grd.addColorStop(1,'#5f8577');
+  g.fillStyle=grd; g.fillRect(46,6,78,116);
+  g.strokeStyle='#2e3b36'; g.lineWidth=5; g.strokeRect(46,6,78,116);
+  g.lineWidth=3;
+  g.beginPath(); g.moveTo(46,45); g.lineTo(124,45); g.moveTo(46,84); g.lineTo(124,84); g.stroke();  // 横档
+  g.beginPath(); g.moveTo(85,6); g.lineTo(85,122); g.stroke();    // 中梃
+  g.strokeStyle='rgba(255,255,255,.4)'; g.lineWidth=4;
+  g.beginPath(); g.moveTo(52,116); g.lineTo(76,12); g.stroke();   // 反光
+  return canvasTex(c);
+})();
+/* 图书馆裙房/翼廊绿玻璃幕墙 */
+const texLibGlass = (function(){
   const {c,g} = makeCanvas(64);
-  g.fillStyle='#ffffff'; g.fillRect(0,0,64,64);
-  g.strokeStyle='rgba(96,116,124,.40)'; g.lineWidth=2;
-  g.beginPath(); g.moveTo(0,2); g.lineTo(64,2); g.stroke();          // 楼板线
-  g.fillStyle='rgba(96,116,124,.16)'; g.fillRect(0,4,64,10);          // 窗带
-  g.strokeStyle='rgba(96,116,124,.28)'; g.lineWidth=1;
-  for(let x=8;x<64;x+=16){ g.beginPath(); g.moveTo(x,4); g.lineTo(x,14); g.stroke(); }
+  const grd=g.createLinearGradient(0,0,0,64);
+  grd.addColorStop(0,'#87a896'); grd.addColorStop(1,'#5f8577');
+  g.fillStyle=grd; g.fillRect(0,0,64,64);
+  g.strokeStyle='#2e3b36'; g.lineWidth=3; g.strokeRect(0,0,64,64);
+  g.beginPath(); g.moveTo(32,0); g.lineTo(32,64); g.stroke();
+  g.strokeStyle='rgba(255,255,255,.35)'; g.lineWidth=3;
+  g.beginPath(); g.moveTo(8,58); g.lineTo(30,6); g.stroke();
   return canvasTex(c);
 })();
 /* 图书馆墙面：竖向窗影 */
@@ -1209,7 +1391,11 @@ const texFlag = (function(){
 const TYPE_TEX = {
   roof:    {tex:texTile,    ts:1.15},
   stone:   {tex:texStone,   ts:2.0},
-  facade:  {tex:texFacade,  ts:3.6},
+  facade:  {tex:texFacade,  ts:3.9},    // 教学楼：一瓦片一层
+  dfacade: {tex:texDorm,    ts:3.3},    // 宿舍：一瓦片一层（层高略低）
+  glass:   {tex:texGlass,   ts:3.0},    // 玻璃幕墙 / 玻璃门
+  libwin:  {tex:texLibWin,  ts:4.0},    // 图书馆塔身：一瓦片一开间一层
+  libglass:{tex:texLibGlass,ts:3.0},    // 图书馆裙房绿玻璃
   wall:    {tex:texWall,    ts:4.0},
   lattice: {tex:texLattice, ts:1.1},
   carve:   {tex:texCarve,   ts:3.0},
@@ -1226,11 +1412,28 @@ function matFor(key){
 }
 const MAT_PLAQUE = new THREE.MeshLambertMaterial({map:texPlaque});
 const MAT_FLAG   = new THREE.MeshLambertMaterial({map:texFlag});   // 旗面正面贴图；背面另有素色反面片
+/* 图书馆金色百叶「圖書館」匾带（照实景照片 07） */
+const texLibSign = (function(){
+  const c = document.createElement('canvas'); c.width=640; c.height=192;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0,0,0,192);
+  grd.addColorStop(0,'#d9b46a'); grd.addColorStop(.5,'#c19a4f'); grd.addColorStop(1,'#a8823e');
+  g.fillStyle=grd; g.fillRect(0,0,640,192);
+  g.strokeStyle='rgba(90,64,20,.55)'; g.lineWidth=3;               // 百叶横线
+  for(let y=12;y<192;y+=14){ g.beginPath(); g.moveTo(0,y); g.lineTo(640,y); g.stroke(); }
+  g.strokeStyle='#7a2318'; g.lineWidth=6; g.strokeRect(8,8,624,176);
+  g.fillStyle='#b3271c';
+  g.font='900 120px "PingFang SC","Microsoft YaHei",serif';
+  g.textAlign='center'; g.textBaseline='middle';
+  g.fillText('圖 書 館', 320, 100);
+  return new THREE.CanvasTexture(c);
+})();
+const MAT_SIGN = new THREE.MeshLambertMaterial({map:texLibSign});
 
 function meshToThree(m, parent){
   const buckets = {};                        // key -> {pos:[],col:[],uv:[]}
   function bucket(key){ return buckets[key] || (buckets[key]={pos:[],col:[],uv:[]}); }
-  const plaqueB = {pos:[],uv:[]}, flagB = {pos:[],uv:[]};
+  const plaqueB = {pos:[],uv:[]}, flagB = {pos:[],uv:[]}, signB = {pos:[],uv:[]};
   const tmpC = new THREE.Color();
 
   for(let fi=0; fi<m.faces.length; fi++){
@@ -1244,6 +1447,12 @@ function meshToThree(m, parent){
       for(let k=0;k<n;k++){ plaqueB.pos.push(vs[k][0],vs[k][1],vs[k][2]); }
       const UVS = [[0,0],[1,0],[1,1],[0,1]];
       for(let k=0;k<n;k++){ plaqueB.uv.push(UVS[k][0],UVS[k][1]); }
+      continue;
+    }
+    if(f.t === 'sign'){                     // 图书馆匾带：整面贴字，UV 固定 0..1
+      for(let k=0;k<n;k++){ signB.pos.push(vs[k][0],vs[k][1],vs[k][2]); }
+      const UVS = [[0,0],[1,0],[1,1],[0,1]];
+      for(let k=0;k<n;k++){ signB.uv.push(UVS[k][0],UVS[k][1]); }
       continue;
     }
     if(f.t === 'flagtex'){                   // 旗面：UV 存在 f.x（注意 v 翻转）
@@ -1291,6 +1500,7 @@ function meshToThree(m, parent){
   for(const key in buckets) emit(buckets[key], matFor(key), !!TYPE_TEX[key], true);
   emit(plaqueB, MAT_PLAQUE, true, false);
   emit(flagB, MAT_FLAG, true, false);
+  emit(signB, MAT_SIGN, true, false);
 }
 
 /* ============================================================
@@ -1539,6 +1749,29 @@ MESHES.forEach(function(it){
   meshToThree(it.mesh, g);
   scene.add(g);
 });
+/* 楼号牌：蓝底金边白字，逐栋独立贴图（60 张小 canvas，开销可忽略） */
+function buildPlates(){
+  const g = new THREE.Group(); g.name = '楼号牌';
+  PLATES.forEach(function(p){
+    const cw = Math.max(256, p.text.length*56+80);
+    const cv = document.createElement('canvas'); cv.width=cw; cv.height=96;
+    const c = cv.getContext('2d');
+    c.fillStyle='#16386b'; c.fillRect(0,0,cw,96);
+    c.strokeStyle='#c9a45c'; c.lineWidth=6; c.strokeRect(5,5,cw-10,86);
+    c.fillStyle='#f5f2e8';
+    c.font='700 52px "PingFang SC","Microsoft YaHei",sans-serif';
+    c.textAlign='center'; c.textBaseline='middle';
+    c.fillText(p.text, cw/2, 50);
+    const W = Math.min(p.bw*0.8, p.text.length*0.75+1.6);      // 牌宽随字数，且不超楼宽 80%
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(W, W*96/cw),
+      new THREE.MeshLambertMaterial({map:new THREE.CanvasTexture(cv)}));
+    mesh.position.set(p.cx, p.y, p.z);
+    g.add(mesh);
+  });
+  scene.add(g);
+}
+buildPlates();
 buildGym();
 buildLandmarks();
 registerColliders();
@@ -1634,7 +1867,7 @@ const VIEWPOINTS = [
   {name:'厚德广场', x:WX(FLAG_PX.cx),   z:WZ(FLAG_PX.cy)+17, yaw:0},
   {name:'不孤湖',   x:-48,        z:-251,            yaw:-2.2},
   {name:'风雨桥',   x:80,         z:-295,            yaw:-1.57},
-  {name:'图书馆',   x:WX(656),    z:WZ(868)+8,       yaw:0},
+  {name:'图书馆',   x:WX(656),    z:WZ(868)+78,      yaw:0, pitch:0.15},   // 拉远+抬头，框住 40 m 高全楼
   {name:'体育馆',   x:WX(640),    z:WZ(675)+30,      yaw:0},
   {name:'田径场',   x:WX(510),    z:WZ(538)+8,       yaw:0},
   {name:'卧龙岗',   x:WX(1110),   z:WZ(573)+8,       yaw:0},
@@ -1648,7 +1881,7 @@ VIEWPOINTS.forEach(function(v){
     ev.stopPropagation();
     if(v.intro){ enterIntro(); return; }
     if(mode==='intro') enterCampus(v);
-    else { player.x=v.x; player.z=v.z; player.yaw=v.yaw; player.pitch=-0.05; closeCard(); }
+    else { player.x=v.x; player.z=v.z; player.yaw=v.yaw; player.pitch=(v.pitch!==undefined)?v.pitch:-0.05; closeCard(); }
   });
   viewsEl.appendChild(b);
 });
@@ -1661,7 +1894,7 @@ function enterCampus(v){
     : 'WASD 行走 · Shift 奔跑 · 鼠标转视角 · 点击/E 查看地标 · Esc 释放鼠标';
   if(v){ player.x=v.x; player.z=v.z; player.yaw=v.yaw; }
   else { player.x=0; player.z=30; player.yaw=0; }
-  player.pitch=-0.05;
+  player.pitch=(v && v.pitch!==undefined)?v.pitch:-0.05;
   if(!isTouch) canvas.requestPointerLock && canvas.requestPointerLock();
 }
 function enterIntro(){
