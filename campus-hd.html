@@ -184,6 +184,34 @@
   #canteenMsg{font-weight:600;min-height:18px;transition:color .2s;}
   #canteenMsg.ok{color:#8ef0a8;}
   #canteenMsg.err{color:#ff8474;}
+
+  /* ---------- 共享单车（精简版）HUD / 扫码提示 / 结算提示 ---------- */
+  #bikeHud{position:fixed;top:58px;left:50%;transform:translateX(-50%);z-index:10;display:none;
+    align-items:center;gap:8px;padding:6px 16px;border-radius:16px;
+    background:rgba(12,26,38,.82);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    border:1px solid rgba(56,216,232,.62);color:#e8fbff;font-size:13px;font-weight:600;
+    letter-spacing:.4px;box-shadow:0 4px 16px rgba(0,0,0,.32);white-space:nowrap;pointer-events:auto;}
+  #bikeHud.show{display:flex;}
+  #bikeHud b{color:#5cebf8;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
+  #bikeHud .bike-fee{color:#ffd86b;}
+  #bikeHud .bike-exit{margin-left:4px;padding:2px 8px;border:1px solid rgba(92,235,248,.45);
+    border-radius:10px;background:rgba(56,216,232,.18);color:#d8fbff;font-size:11.5px;cursor:pointer;}
+  #bikeHud .bike-exit:hover{background:rgba(56,216,232,.34);}
+  #bikeHint{position:fixed;bottom:64px;left:50%;transform:translateX(-50%);z-index:8;display:none;
+    padding:9px 22px;border-radius:20px;border:1px solid rgba(56,216,232,.78);cursor:pointer;
+    background:rgba(12,30,44,.88);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    color:#e8fbff;font-size:14px;font-weight:700;letter-spacing:1px;
+    box-shadow:0 4px 18px rgba(0,0,0,.38);transition:transform .15s,background .15s;}
+  #bikeHint:hover{background:rgba(18,46,66,.94);transform:translateX(-50%) scale(1.03);}
+  #bikeHint .key-badge{display:inline-block;padding:1px 7px;margin:0 4px;border-radius:6px;
+    background:#38d8e8;color:#0e2430;font-weight:800;font-size:13px;}
+  #bikeToast{position:fixed;top:100px;left:50%;transform:translateX(-50%) translateY(-8px);z-index:12;
+    padding:7px 16px;border-radius:16px;background:rgba(14,28,42,.90);color:#e8fbff;
+    border:1px solid rgba(56,216,232,.55);font-size:12.5px;font-weight:600;letter-spacing:.4px;
+    box-shadow:0 4px 16px rgba(0,0,0,.35);pointer-events:none;opacity:0;
+    transition:opacity .25s ease,transform .25s ease;white-space:nowrap;}
+  #bikeToast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+  #bikeToast.warn{border-color:rgba(255,140,105,.75);color:#ffe4d8;}
 </style>
 </head>
 <body>
@@ -275,6 +303,14 @@
     </div>
   </div>
 </div>
+
+<!-- 共享单车（精简版）：骑行状态 HUD + 扫码提示 + 结算提示 -->
+<div id="bikeHud" aria-live="polite">
+  <span>🚲 骑行中 · 已骑 <b id="bikeSec">0</b> 秒 · 费用 <b id="bikeFee" class="bike-fee">1</b> 校园币</span>
+  <button id="bikeExitBtn" type="button" class="bike-exit">按 E 还车</button>
+</div>
+<button id="bikeHint" type="button">🚲 按 <span class="key-badge">E</span> 扫码骑行</button>
+<div id="bikeToast" aria-live="polite"></div>
 
 <script src="lib/three.min.js"></script>
 <script src="lib/lowpoly_tree_data.js"></script>
@@ -16218,6 +16254,8 @@ let sensIdx = 1;
 const keys = {};
 let cardOpen = false;
 let canteenOpen = false;
+let CANTEEN_SYSTEM = null;
+let BIKE_SYSTEM = null;
 
 const canvas = renderer.domElement;
 const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints>0;
@@ -16272,6 +16310,9 @@ function updateHelpBar(){
 }
 function setFlyMode(on){
   flyMode = !!on;
+  if(flyMode && BIKE_SYSTEM && BIKE_SYSTEM.isRiding()){
+    BIKE_SYSTEM.returnBike(true);
+  }
   if(!flyMode){
     if(!collideWorld(player.x, player.z)){
       player.x = lastSafe.x; player.z = lastSafe.z;
@@ -16309,8 +16350,6 @@ document.addEventListener('pointerlockerror', ()=>{
   updateHelpBar();
 });
 
-let CANTEEN_SYSTEM = null;
-
 addEventListener('keydown', e=>{
   if(canteenOpen){
     if(e.code==='Escape'){
@@ -16327,8 +16366,9 @@ addEventListener('keydown', e=>{
   if(mode==='walk' && !e.repeat){
     if(e.code==='KeyF') setFlyMode(!flyMode);
     if(e.code==='KeyR') resetFov();
-    if(!flyMode && e.code==='KeyE' && !cardOpen && CANTEEN_SYSTEM && CANTEEN_SYSTEM.tryOpen()){
-      return;
+    if(!flyMode && e.code==='KeyE' && !cardOpen){
+      if(BIKE_SYSTEM && BIKE_SYSTEM.handleKeyE()) return;
+      if(CANTEEN_SYSTEM && CANTEEN_SYSTEM.tryOpen()) return;
     }
     if(e.code==='KeyV' || (!flyMode && e.code==='KeyE')) tryOpenNearest();
   }
@@ -16483,6 +16523,9 @@ const VIEWPOINTS = [
   {name:'全览',       intro:true}
 ];
 function teleportTo(v){
+  if(v && v.wy !== undefined && BIKE_SYSTEM && BIKE_SYSTEM.isRiding()){
+    BIKE_SYSTEM.returnBike(true);
+  }
   player.x = (v.wx !== undefined) ? v.wx : (v.x * S_XZ);
   player.z = (v.wz !== undefined) ? v.wz : (v.z * S_XZ);
   if(v.wy !== undefined){
@@ -16533,6 +16576,7 @@ function enterIntro(){
     CANTEEN_SYSTEM.close();
     CANTEEN_SYSTEM.setHudVisible(false);
   }
+  if(BIKE_SYSTEM) BIKE_SYSTEM.onEnterIntro();
   markShadowDirty(); markReflDirty(); PERF_STATE.lodDirty = true; /* PERF-PASS */
   closeCard();
 }
@@ -17362,6 +17406,7 @@ CANTEEN_SYSTEM = (function initCanteenSystem(){
   }
 
   function tryOpen(){
+    if(BIKE_SYSTEM && BIKE_SYSTEM.isRiding()) return false;
     if(state.nearSpot && !canteenOpen) return open(state.nearSpot);
     return false;
   }
@@ -17586,8 +17631,8 @@ CANTEEN_SYSTEM = (function initCanteenSystem(){
       syncHud(false);
     }
 
-    // 检测玩家是否接近任意食堂交互区（每 4 帧检测一次）
-    if(mode === 'walk' && !canteenOpen && !cardOpen && !flyMode){
+    // 检测玩家是否接近任意食堂交互区（每 4 帧检测一次；骑行时不触发打饭）
+    if(mode === 'walk' && !canteenOpen && !cardOpen && !flyMode && !(BIKE_SYSTEM && BIKE_SYSTEM.isRiding())){
       if((PERF_STATE.frameIdx & 3) === 0){
         let found = null, bestSq = 1e12;
         for(let i = 0; i < SPOTS.length; i++){
@@ -17655,7 +17700,20 @@ CANTEEN_SYSTEM = (function initCanteenSystem(){
     close: close,
     setHudVisible: setHudVisible,
     setQualityTier: setQualityTier,
-    isNear: function(){ return !!state.nearSpot; }
+    isNear: function(){ return !!state.nearSpot; },
+    getCoins: function(){ return state.coins; },
+    spendCoins: function(amount){
+      const req = Math.max(0, Math.round(amount || 0));
+      if(state.coins < req){
+        const charged = state.coins;
+        state.coins = 0;
+        syncHud(true);
+        return { ok: false, charged: charged, remaining: state.coins };
+      }
+      state.coins -= req;
+      syncHud(true);
+      return { ok: true, charged: req, remaining: state.coins };
+    }
   };
   } catch(err){
     console.warn('[CampusHD] 食堂打饭系统初始化失败，已降级跳过:', err);
@@ -17666,7 +17724,377 @@ CANTEEN_SYSTEM = (function initCanteenSystem(){
       close: function(){},
       setHudVisible: function(){},
       setQualityTier: function(){},
-      isNear: function(){ return false; }
+      isNear: function(){ return false; },
+      getCoins: function(){ return 0; },
+      spendCoins: function(){ return { ok: false, charged: 0, remaining: 0 }; }
+    };
+  }
+})();
+
+/* ============================================================
+   玩法系统：共享单车（精简版：3处停放点 × 4辆极简青色低模单车 + 按 E 扫码骑行/还车计费）
+   ============================================================ */
+BIKE_SYSTEM = (function initBikeSystem(){
+  try {
+  /* ---- 1. 从现有建筑数据 B 推导 3 处路边停放点（食堂/图书馆/敷文园教学楼，避开建筑/水体/打饭触发区） ---- */
+  function makeBikeSpot(key, label, mx, mz, rot){
+    const wx = mx * S_XZ, wz = mz * S_XZ;
+    const baseY = Math.max(0.10, getGroundYWorld(wx, wz) / S_Y);
+    return {
+      key: key, label: label,
+      mx: mx, mz: mz, baseY: baseY, rot: rot,
+      wx: wx, wz: wz,
+      cs: Math.cos(rot), sn: Math.sin(rot),
+      bikeIds: []
+    };
+  }
+  const SPOTS = [];
+  if(B.canteen1){
+    // 第一食堂东南侧梁村路北侧路肩（距第一食堂打饭触发区 ~32m，完全避开触发区与建筑）
+    const rc = rectPx(B.canteen1[0], B.canteen1[1], B.canteen1[2], B.canteen1[3]);
+    const ccx = (rc[0] + rc[2]) * 0.5, ccz = (rc[1] + rc[3]) * 0.5, cD = rc[3] - rc[1];
+    SPOTS.push(makeBikeSpot('canteen1_bike', '第一食堂路边', ccx + 23.0, ccz + cD * 0.5 + 13.8, 0.14));
+  }
+  if(B.library){
+    // 图书馆西南广场路边（避开图书馆墙体、公告栏与不孤湖）
+    const rl = rectPx(B.library[0], B.library[1], B.library[2], B.library[3]);
+    SPOTS.push(makeBikeSpot('library_bike', '图书馆路边', rl[0] - 4.0, rl[3] + 6.5, 0));
+  }
+  if(B.fuwenD && B.fuwenE){
+    // 敷文园 D/E 教学楼东侧路边（正对敷文园·合院传送点，避开建筑、车棚与湖面）
+    const rD = rectPx(B.fuwenD[0], B.fuwenD[1], B.fuwenD[2], B.fuwenD[3]);
+    const rE = rectPx(B.fuwenE[0], B.fuwenE[1], B.fuwenE[2], B.fuwenE[3]);
+    SPOTS.push(makeBikeSpot('fuwen_bike', '教学楼路边', rD[2] + 14.5, (rD[1] + rE[3]) * 0.5, Math.PI * 0.5));
+  }
+
+  /* ---- 2. 共享几何与材质（InstancedMesh 合批：5 次绘制覆盖全部 12 辆极简青色低模单车） ---- */
+  const BIKES_PER_SPOT = 4;
+  const TOTAL_BIKES = SPOTS.length * BIKES_PER_SPOT;
+  const sx = 1 / S_XZ, sy = 1 / S_Y;
+
+  const bikeGroup = new THREE.Group();
+  bikeGroup.name = '共享单车停放区';
+  bikeGroup.userData.noMerge = true;
+
+  // 地面半透明青色停车区矩形标线（共享纹理与平面几何）
+  const padCanvas = document.createElement('canvas');
+  padCanvas.width = 256; padCanvas.height = 128;
+  const pCtx = padCanvas.getContext('2d');
+  pCtx.fillStyle = 'rgba(22, 198, 216, 0.22)';
+  pCtx.fillRect(6, 6, 244, 116);
+  pCtx.strokeStyle = 'rgba(220, 252, 255, 0.88)';
+  pCtx.lineWidth = 6;
+  pCtx.setLineDash([16, 10]);
+  pCtx.strokeRect(8, 8, 240, 112);
+  pCtx.setLineDash([]);
+  pCtx.fillStyle = 'rgba(232, 252, 255, 0.82)';
+  pCtx.font = '700 22px "PingFang SC","Microsoft YaHei",sans-serif';
+  pCtx.textAlign = 'center'; pCtx.textBaseline = 'middle';
+  pCtx.fillText('共享单车停放区', 128, 104);
+  const padTex = new THREE.CanvasTexture(padCanvas);
+  const padGeo = new THREE.PlaneGeometry(4.8 * sx, 2.2 * sx);
+  padGeo.rotateX(-Math.PI * 0.5);
+  const padMat = new THREE.MeshBasicMaterial({
+    map: padTex, transparent: true, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+  });
+
+  // 单车共享低模几何与材质（青色车身 + 两轮 + 车把 + 车座）
+  const wheelGeo  = new THREE.CylinderGeometry(0.32 * sy, 0.32 * sy, 0.08 * sx, 10);
+  wheelGeo.rotateZ(Math.PI * 0.5);
+  const frameGeo  = new THREE.BoxGeometry(0.06 * sx, 0.08 * sy, 0.96 * sx);
+  const forkGeo   = new THREE.BoxGeometry(0.06 * sx, 0.62 * sy, 0.06 * sx);
+  const handleGeo = new THREE.BoxGeometry(0.56 * sx, 0.05 * sy, 0.05 * sx);
+  const seatGeo   = new THREE.BoxGeometry(0.16 * sx, 0.06 * sy, 0.24 * sx);
+
+  const matFrame = new THREE.MeshLambertMaterial({ color: 0x16c6d8 });
+  const matWheel = new THREE.MeshLambertMaterial({ color: 0x20242a });
+  const matMetal = new THREE.MeshLambertMaterial({ color: 0xc2ccd6 });
+  const matSeat  = new THREE.MeshLambertMaterial({ color: 0x1e2228 });
+
+  const imWheels  = new THREE.InstancedMesh(wheelGeo,  matWheel, Math.max(1, TOTAL_BIKES * 2));
+  const imFrames  = new THREE.InstancedMesh(frameGeo,  matFrame, Math.max(1, TOTAL_BIKES));
+  const imForks   = new THREE.InstancedMesh(forkGeo,   matFrame, Math.max(1, TOTAL_BIKES * 2));
+  const imHandles = new THREE.InstancedMesh(handleGeo, matMetal, Math.max(1, TOTAL_BIKES));
+  const imSeats   = new THREE.InstancedMesh(seatGeo,   matSeat,  Math.max(1, TOTAL_BIKES));
+
+  [imWheels, imFrames, imForks, imHandles, imSeats].forEach(im => {
+    im.castShadow = false;
+    im.receiveShadow = true;
+    im.frustumCulled = false;
+    bikeGroup.add(im);
+  });
+
+  const bikeSlots = [];
+  const _bMtx = new THREE.Matrix4();
+  const _bPos = new THREE.Vector3();
+  const _bQuat = new THREE.Quaternion();
+  const _bEul = new THREE.Euler();
+  const _bScl = new THREE.Vector3(1, 1, 1);
+  const _zeroMtx = new THREE.Matrix4().makeScale(0, 0, 0);
+
+  function setBikeMatrix(bikeId, visible){
+    const slot = bikeSlots[bikeId];
+    if(!slot) return;
+    slot.visible = !!visible;
+    if(!visible){
+      imWheels.setMatrixAt(bikeId * 2, _zeroMtx);
+      imWheels.setMatrixAt(bikeId * 2 + 1, _zeroMtx);
+      imFrames.setMatrixAt(bikeId, _zeroMtx);
+      imForks.setMatrixAt(bikeId * 2, _zeroMtx);
+      imForks.setMatrixAt(bikeId * 2 + 1, _zeroMtx);
+      imHandles.setMatrixAt(bikeId, _zeroMtx);
+      imSeats.setMatrixAt(bikeId, _zeroMtx);
+    } else {
+      const bx = slot.mx, by = slot.baseY, bz = slot.mz;
+      const cs = Math.cos(slot.yaw), sn = Math.sin(slot.yaw);
+      const putPart = (im, idx, lz, yOff, pitch) => {
+        _bEul.set(pitch || 0, slot.yaw, 0, 'YXZ');
+        _bQuat.setFromEuler(_bEul);
+        _bPos.set(bx + lz * sn, by + yOff * sy, bz + lz * cs);
+        _bMtx.compose(_bPos, _bQuat, _bScl);
+        im.setMatrixAt(idx, _bMtx);
+      };
+      // 后轮 / 前轮
+      putPart(imWheels,  bikeId * 2,     -0.50 * sx, 0.32, 0);
+      putPart(imWheels,  bikeId * 2 + 1,  0.50 * sx, 0.32, 0);
+      // 青色主车架横梁
+      putPart(imFrames,  bikeId,          0.0,       0.66, -0.06);
+      // 后立管 + 前叉
+      putPart(imForks,   bikeId * 2,     -0.24 * sx, 0.58, -0.14);
+      putPart(imForks,   bikeId * 2 + 1,  0.42 * sx, 0.64,  0.22);
+      // 车把 + 车座
+      putPart(imHandles, bikeId,          0.38 * sx, 0.96, 0);
+      putPart(imSeats,   bikeId,         -0.28 * sx, 0.90, 0);
+    }
+    imWheels.instanceMatrix.needsUpdate = true;
+    imFrames.instanceMatrix.needsUpdate = true;
+    imForks.instanceMatrix.needsUpdate = true;
+    imHandles.instanceMatrix.needsUpdate = true;
+    imSeats.instanceMatrix.needsUpdate = true;
+  }
+
+  // 生成 3 个停放点标线与 12 辆车实例
+  SPOTS.forEach(sp => {
+    const pad = new THREE.Mesh(padGeo, padMat);
+    pad.position.set(sp.mx, sp.baseY + 0.015, sp.mz);
+    pad.rotation.y = sp.rot;
+    pad.frustumCulled = false;
+    pad.renderOrder = 2;
+    bikeGroup.add(pad);
+
+    for(let i = 0; i < BIKES_PER_SPOT; i++){
+      const lx = (-1.5 + i) * 1.05 * sx;
+      const bmx = sp.mx + lx * sp.cs;
+      const bmz = sp.mz - lx * sp.sn;
+      const bikeId = bikeSlots.length;
+      bikeSlots.push({ mx: bmx, mz: bmz, baseY: sp.baseY, yaw: sp.rot, visible: true });
+      sp.bikeIds.push(bikeId);
+      setBikeMatrix(bikeId, true);
+    }
+  });
+  worldRoot.add(bikeGroup);
+
+  /* ---- 3. 骑行状态、计费与 HUD ---- */
+  const TRIGGER_DIST_W = 4.0;
+  const RIDE_SPEED_MUL = 2.5;
+  const state = {
+    riding: false,
+    rideSec: 0,
+    rentedBikeId: -1,
+    nearSpot: null,
+    lastSecInt: -1,
+    lastFee: -1
+  };
+
+  const bikeHudEl  = document.getElementById('bikeHud');
+  const bikeSecEl  = document.getElementById('bikeSec');
+  const bikeFeeEl  = document.getElementById('bikeFee');
+  const bikeExitBtn = document.getElementById('bikeExitBtn');
+  const bikeHintEl = document.getElementById('bikeHint');
+  const bikeToastEl = document.getElementById('bikeToast');
+
+  let _hintVis = false;
+  let _toastTimer = null;
+
+  function showToast(msg, isWarn){
+    if(!bikeToastEl) return;
+    bikeToastEl.textContent = msg;
+    bikeToastEl.classList.toggle('warn', !!isWarn);
+    bikeToastEl.classList.add('show');
+    if(_toastTimer) clearTimeout(_toastTimer);
+    _toastTimer = setTimeout(() => bikeToastEl.classList.remove('show'), 3600);
+  }
+
+  function calcFee(sec){
+    return Math.max(1, Math.ceil(Math.max(0.1, sec) / 30));
+  }
+
+  function syncRideHud(force){
+    if(!bikeHudEl) return;
+    bikeHudEl.classList.toggle('show', state.riding && mode === 'walk');
+    if(!state.riding) return;
+    const secInt = Math.floor(state.rideSec);
+    const fee = calcFee(state.rideSec);
+    if(force || secInt !== state.lastSecInt){
+      state.lastSecInt = secInt;
+      if(bikeSecEl) bikeSecEl.textContent = String(secInt);
+    }
+    if(force || fee !== state.lastFee){
+      state.lastFee = fee;
+      if(bikeFeeEl) bikeFeeEl.textContent = String(fee);
+    }
+  }
+
+  function setHintVisible(vis){
+    if(_hintVis === vis) return;
+    _hintVis = vis;
+    if(bikeHintEl){
+      if(vis){
+        bikeHintEl.innerHTML = isTouch
+          ? '🚲 点按扫码骑行'
+          : '🚲 按 <span class="key-badge">E</span> 扫码骑行';
+        bikeHintEl.style.display = 'block';
+      } else {
+        bikeHintEl.style.display = 'none';
+      }
+    }
+  }
+
+  function startRiding(spot){
+    if(!spot || state.riding || canteenOpen || flyMode || mode !== 'walk') return false;
+    // 从该停放点隐藏一辆可见单车
+    let pickId = -1;
+    for(let i = 0; i < spot.bikeIds.length; i++){
+      const bid = spot.bikeIds[i];
+      if(bikeSlots[bid] && bikeSlots[bid].visible){ pickId = bid; break; }
+    }
+    if(pickId < 0) return false;
+    setBikeMatrix(pickId, false);
+    state.riding = true;
+    state.rideSec = 0;
+    state.rentedBikeId = pickId;
+    state.nearSpot = null;
+    setHintVisible(false);
+    syncRideHud(true);
+    return true;
+  }
+
+  function returnBike(silent){
+    if(!state.riding) return false;
+    const secInt = Math.floor(state.rideSec);
+    const fee = calcFee(state.rideSec);
+    if(state.rentedBikeId >= 0){
+      setBikeMatrix(state.rentedBikeId, true);
+    }
+    state.riding = false;
+    state.rideSec = 0;
+    state.rentedBikeId = -1;
+    state.lastSecInt = -1;
+    state.lastFee = -1;
+    syncRideHud(true);
+
+    if(!silent){
+      if(CANTEEN_SYSTEM && typeof CANTEEN_SYSTEM.spendCoins === 'function'){
+        const res = CANTEEN_SYSTEM.spendCoins(fee);
+        if(res.ok){
+          showToast('🚲 还车成功！骑行 ' + secInt + ' 秒，扣除 ' + res.charged + ' 校园币（余额 ' + res.remaining + ' 币）', false);
+        } else {
+          showToast('⚠️ 校园币不足（需 ' + fee + ' 币），已扣除 ' + res.charged + ' 币（余额 0 币）', true);
+        }
+      } else {
+        showToast('🚲 还车成功！本次骑行 ' + secInt + ' 秒', false);
+      }
+    }
+    return true;
+  }
+
+  function handleKeyE(){
+    if(mode !== 'walk' || canteenOpen || flyMode || cardOpen) return false;
+    if(state.riding) return returnBike(false);
+    if(state.nearSpot) return startRiding(state.nearSpot);
+    return false;
+  }
+
+  function onEnterIntro(){
+    if(state.riding) returnBike(true);
+    state.nearSpot = null;
+    setHintVisible(false);
+    if(bikeHudEl) bikeHudEl.classList.remove('show');
+  }
+
+  // 阻止 UI 事件冒泡到 3D 画布，并支持点击按钮扫码/还车
+  [bikeHudEl, bikeHintEl].forEach(el => {
+    if(!el) return;
+    ['mousedown', 'mouseup', 'touchstart', 'wheel'].forEach(ev => {
+      el.addEventListener(ev, e => e.stopPropagation());
+    });
+  });
+  if(bikeHintEl){
+    bikeHintEl.addEventListener('click', e => {
+      e.stopPropagation();
+      if(!state.riding && state.nearSpot) startRiding(state.nearSpot);
+    });
+  }
+  if(bikeExitBtn){
+    bikeExitBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      if(state.riding) returnBike(false);
+    });
+  }
+
+  function update(dt){
+    if(mode !== 'walk' || canteenOpen || flyMode || cardOpen){
+      state.nearSpot = null;
+      setHintVisible(false);
+      if(state.riding && (mode !== 'walk' || flyMode)) returnBike(true);
+      return;
+    }
+    if(state.riding){
+      state.rideSec += dt;
+      syncRideHud(false);
+      setHintVisible(false);
+      return;
+    }
+    // 未骑行时每 4 帧检测是否走近停放点（距停放区边缘约 4 米内）
+    if((PERF_STATE.frameIdx & 3) === 0){
+      let found = null, bestSq = TRIGGER_DIST_W * TRIGGER_DIST_W;
+      for(let i = 0; i < SPOTS.length; i++){
+        const sp = SPOTS[i];
+        const dx = player.x - sp.wx, dz = player.z - sp.wz;
+        // 转换到停放区局部坐标，按停放区外缘 4m 判定
+        const lx = Math.max(0, Math.abs(dx * sp.cs - dz * sp.sn) - 2.2);
+        const lz = Math.max(0, Math.abs(dx * sp.sn + dz * sp.cs) - 0.9);
+        const dSq = lx * lx + lz * lz;
+        if(dSq <= bestSq){
+          bestSq = dSq;
+          found = sp;
+        }
+      }
+      state.nearSpot = found;
+      setHintVisible(!!found);
+    }
+  }
+
+  return {
+    update: update,
+    handleKeyE: handleKeyE,
+    returnBike: returnBike,
+    onEnterIntro: onEnterIntro,
+    isRiding: function(){ return state.riding; },
+    isNear: function(){ return !!state.nearSpot; },
+    getSpeedMul: function(){ return state.riding ? RIDE_SPEED_MUL : 1.0; }
+  };
+  } catch(err){
+    console.warn('[CampusHD] 共享单车系统初始化失败，已降级跳过:', err);
+    return {
+      update: function(){},
+      handleKeyE: function(){ return false; },
+      returnBike: function(){ return false; },
+      onEnterIntro: function(){},
+      isRiding: function(){ return false; },
+      isNear: function(){ return false; },
+      getSpeedMul: function(){ return 1.0; }
     };
   }
 })();
@@ -17867,7 +18295,10 @@ function tick(){
     if(hl > 1){ ix /= hl; iz /= hl; }
     const fast = !!(keys['ShiftLeft']||keys['ShiftRight']);
     const inDormIndoor = (!flyMode && player.y >= DORM308.y - 1.2 && Math.abs(player.x - DORM308.cx) <= 37.5 && Math.abs(player.z - DORM308.cz) <= 26.0);
-    const moveSp = flyMode ? (fast ? 68 : 28) : (inDormIndoor ? (fast ? 4.8 : 2.3) : (fast ? 22 : 10));
+    const ridingBike = (!flyMode && !inDormIndoor && BIKE_SYSTEM && BIKE_SYSTEM.isRiding());
+    const moveSp = flyMode ? (fast ? 68 : 28)
+                 : (inDormIndoor ? (fast ? 4.8 : 2.3)
+                 : (ridingBike ? (fast ? 35 : 10 * BIKE_SYSTEM.getSpeedMul()) : (fast ? 22 : 10)));
     const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
     const spitch = flyMode ? Math.sin(player.pitch) : 0;
     const cpitch = flyMode ? Math.cos(player.pitch) : 1;
@@ -17908,7 +18339,7 @@ function tick(){
 
     /* 4. 接近地标提示（PERF-PASS: 降频至每 6 帧 + 纯 for 循环 + DOM 状态缓存） */
     if(!cardOpen && !canteenOpen && (PERF_STATE.frameIdx % 6 === 0)){
-      if(CANTEEN_SYSTEM && CANTEEN_SYSTEM.isNear()){
+      if((CANTEEN_SYSTEM && CANTEEN_SYSTEM.isNear()) || (BIKE_SYSTEM && BIKE_SYSTEM.isNear())){
         if(_lastHintVis){ hintEl.style.display = 'none'; _lastHintVis = false; }
       } else {
         let best = -1, bdSq = 35 * 35;
@@ -17988,6 +18419,7 @@ function tick(){
   updateBlackSwans(t, dt);
   updateCampusLife(t, dt);
   if(CANTEEN_SYSTEM && CANTEEN_SYSTEM.update) CANTEEN_SYSTEM.update(t, dt);
+  if(BIKE_SYSTEM && BIKE_SYSTEM.update) BIKE_SYSTEM.update(dt);
 
   // PERF-PASS: 喷泉远距离时降频至每 3 帧更新
   const fDistX = camera.position.x - 40, fDistZ = camera.position.z + 360;
