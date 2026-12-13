@@ -136,7 +136,8 @@
   <label id="eyeCtrl" title="拖动调节人物视角高度（越小建筑显得越宏伟）">🧍 视角 <input id="eyeSlider" type="range" min="0.40" max="2.50" step="0.05" value="1.20"><span id="eyeVal">1.20m</span></label>
   <button id="btnLock" title="点击或直接点画面进入 FPS 锁视角（ESC 退出）">🎯 锁定视角</button>
   <button id="btnSens" title="调节鼠标转向灵敏度">⚡ 灵敏度: 中</button>
-  <button id="btnLight" title="一键切换晴朗午后 / 金色黄昏 / 璀璨夜景光影">🌅 金色黄昏</button>
+  <button id="btnLight" title="一键切换晴朗午后 / 金色黄昏 / 璀璨夜景 / 冬日雪景光影">🌅 金色黄昏</button>
+  <button id="btnSnow" title="一键开关冬日雪景模式（积雪/飘雪/薄冰/冷雾暖灯）">❄️ 雪景:关</button>
   <button id="btnShadow" title="开关实时太阳软阴影（高性能显卡推荐开启）">🌓 阴影:开</button>
   <button id="btnBloom" class="active" title="开关亮部辉光泛光（DETAIL-PASS-2）">✨ 辉光:开</button>
   <button id="btnVignette" class="active" title="开关电影暗角（DETAIL-PASS-2）">🎞 暗角:开</button>
@@ -4140,7 +4141,8 @@ const PERF_PRESETS = {
     shadowFrameCooldown: 4,
     birdStep: 3,
     lodMul: 0.55,
-    treeShadow: 'none'
+    treeShadow: 'none',
+    snowCount: 1200
   },
   medium: {
     key: 'medium', label: '均衡',
@@ -4157,7 +4159,8 @@ const PERF_PRESETS = {
     shadowFrameCooldown: 3,
     birdStep: 2,
     lodMul: 1.0,
-    treeShadow: 'both'
+    treeShadow: 'both',
+    snowCount: 3000
   },
   high: {
     key: 'high', label: '极致',
@@ -4174,7 +4177,8 @@ const PERF_PRESETS = {
     shadowFrameCooldown: 2,
     birdStep: 1,
     lodMul: 1.85,
-    treeShadow: 'both'
+    treeShadow: 'both',
+    snowCount: 6000
   }
 };
 const PERF_TREE_INSTANCES = [];
@@ -4420,7 +4424,8 @@ const WATER_SHADER_UNIFORMS = {
   uReflMap:     { value: null },
   uReflMatrix:  { value: new THREE.Matrix4() },
   uReflEnabled: { value: 0.0 },
-  uSparkleInt:  { value: 1.0 }
+  uSparkleInt:  { value: 1.0 },
+  uIceAmt:      { value: 0.0 }
 };
 const MAT_GLSL_WATER = new THREE.ShaderMaterial({
   side: THREE.DoubleSide, depthWrite: true, transparent: false, toneMapped: true,
@@ -4444,23 +4449,25 @@ const MAT_GLSL_WATER = new THREE.ShaderMaterial({
   fragmentShader: `
     #include <common>
     #include <logdepthbuf_pars_fragment>
-    uniform float uTime, uFogDensity, uReflEnabled, uSparkleInt;
+    uniform float uTime, uFogDensity, uReflEnabled, uSparkleInt, uIceAmt;
     uniform vec3 uSunDir, uSunCol, uDeepCol, uShallowCol, uSkyCol, uMidCol, uHorCol, uSunBandCol, uFogCol;
     uniform sampler2D uReflMap;
     varying vec3 vWorldPos;
     varying vec4 vReflCoord;
     void main(){
       vec2 p = vWorldPos.xz;
-      float t = uTime;
-      // 6 向湖面涌浪 + 细密微风涟漪叠加法线（在黄昏低角度逆光下呈现细腻破碎的金色倒影！）
+      float ice = uIceAmt;
+      float t = uTime * mix(1.0, 0.08, ice);
+      // 6 向湖面涌浪 + 细密微风涟漪叠加法线（在黄昏低角度逆光下呈现细腻破碎的金色倒影；雪景薄冰大幅衰减水波！）
       float w1 = sin(p.x * 0.36 + p.y * 0.24 + t * 1.35);
       float w2 = sin(p.x * -0.29 + p.y * 0.48 - t * 1.10);
       float w3 = sin(p.x * 0.92 - p.y * 0.78 + t * 2.05);
       float w4 = sin(p.x * 1.75 + p.y * 1.52 - t * 2.60);
       float w5 = cos(p.x * 2.85 - p.y * 2.35 + t * 3.15);
       float w6 = sin(p.x * -3.60 + p.y * 3.10 - t * 3.55);
-      float nx = w1 * 0.026 + w2 * -0.022 + w3 * 0.016 + w4 * 0.010 + w5 * 0.007 + w6 * -0.005;
-      float nz = w1 * 0.020 + w2 *  0.030 + w3 * -0.015 + w4 * 0.009 + w5 * -0.006 + w6 * 0.005;
+      float waveAmp = mix(1.0, 0.14, ice);
+      float nx = (w1 * 0.026 + w2 * -0.022 + w3 * 0.016 + w4 * 0.010 + w5 * 0.007 + w6 * -0.005) * waveAmp;
+      float nz = (w1 * 0.020 + w2 *  0.030 + w3 * -0.015 + w4 * 0.009 + w5 * -0.006 + w6 * 0.005) * waveAmp;
       vec3 N = normalize(vec3(nx, 1.0, nz));
 
       vec3 V = normalize(cameraPosition - vWorldPos);
@@ -4496,9 +4503,28 @@ const MAT_GLSL_WATER = new THREE.ShaderMaterial({
         finalRefl = mix(skyRefl, planarRefl, 0.90 * edgeFade);
       }
 
-      vec3 col = mix(waterCol, finalRefl, fresnel * 0.94);
+      vec3 col = mix(waterCol, finalRefl, fresnel * mix(0.94, 0.32, ice));
 
-      // 三层黄昏日照碎金波光通道 + DETAIL-PASS-2 多频晶格湖面波光闪烁
+      // 冬日薄冰质感：霜白冰层、浅冻透青、细微冰裂纹与减弱的漫反射倒影
+      if(ice > 0.001){
+        float f1 = sin(p.x * 0.11 + p.y * 0.09) * cos(p.x * 0.07 - p.y * 0.13);
+        float f2 = sin(p.x * 0.37 - p.y * 0.29 + f1 * 1.8) * cos(p.x * 0.31 + p.y * 0.41);
+        float f3 = sin(p.x * 1.15 + p.y * 0.95 + f2 * 2.1);
+        float frost = smoothstep(-0.35, 0.65, f1 * 0.55 + f2 * 0.35 + f3 * 0.15);
+        float c1 = abs(sin(p.x * 0.26 + p.y * 0.19 + sin(p.y * 0.14) * 2.2));
+        float c2 = abs(cos(p.x * 0.18 - p.y * 0.31 + cos(p.x * 0.16) * 2.0));
+        float crack = (1.0 - smoothstep(0.0, 0.026, c1)) * 0.65 + (1.0 - smoothstep(0.0, 0.020, c2)) * 0.50;
+        vec3 iceClear = mix(uDeepCol * 1.35 + vec3(0.06, 0.11, 0.16), vec3(0.34, 0.48, 0.60), 0.48);
+        vec3 iceFrost = vec3(0.58, 0.69, 0.80);
+        vec3 iceSnow  = vec3(0.74, 0.82, 0.90);
+        vec3 iceBase  = mix(iceClear, iceFrost, frost * 0.78);
+        iceBase = mix(iceBase, iceSnow, smoothstep(0.68, 0.94, frost) * 0.62);
+        iceBase += vec3(0.24, 0.30, 0.36) * clamp(crack, 0.0, 1.0);
+        vec3 iceFinal = mix(iceBase, finalRefl * vec3(0.82, 0.90, 1.0), clamp(fresnel * 0.30 * (1.0 - frost * 0.45), 0.04, 0.32));
+        col = mix(col, iceFinal, ice);
+      }
+
+      // 三层黄昏日照碎金波光通道 + DETAIL-PASS-2 多频晶格湖面波光闪烁（薄冰状态下转为柔和冰面冷光）
       vec3 H = normalize(L + V);
       float ndh = max(dot(N, H), 0.0001);
       float sparkle = 0.72 + 0.28 * sin(p.x * 4.2 + p.y * 3.7 + t * 4.4);
@@ -4509,7 +4535,9 @@ const MAT_GLSL_WATER = new THREE.ShaderMaterial({
       float g2 = sin(p.x * 11.4 - p.y * 9.1 + t * 6.4) * cos(p.x * 8.3 + p.y * 10.6 + t * 5.1);
       float glintCell = pow(max(g1 * 0.5 + 0.5, 0.0), 10.0) * 0.75 + pow(max(g2 * 0.5 + 0.5, 0.0), 14.0) * 1.35;
       float specSparkle = pow(ndh, 96.0) * 4.2 * glintCell * uSparkleInt;
-      col += uSunCol * (specTight + specMid + specBroad + specSparkle);
+      float waterSpec = (specTight + specMid + specBroad + specSparkle) * mix(1.0, 0.16, ice);
+      float iceSheen  = (pow(ndh, 30.0) * 0.32 + pow(ndh, 140.0) * 0.35 * glintCell) * ice;
+      col += uSunCol * (waterSpec + iceSheen);
 
       // 与全校统一的指数大气雾融合
       float dist = length(cameraPosition - vWorldPos);
@@ -13751,10 +13779,10 @@ const DP2_ATMOS_UNIFORMS = {
   uSunDir:     { value: SUN_OFFSET.clone().normalize() }
 };
 function DP2_SPARKLE_SYNC(moodIdx, M){
-  const spHex = moodIdx === 0 ? 0xfff8de : (moodIdx === 1 ? 0xffcf78 : 0xb8dcff);
-  const syHex = moodIdx === 0 ? 0xf2fbff : (moodIdx === 1 ? 0xffe4be : 0x9ec0e6);
+  const spHex = moodIdx === 0 ? 0xfff8de : (moodIdx === 1 ? 0xffcf78 : (moodIdx === 3 ? 0xdceeff : 0xb8dcff));
+  const syHex = moodIdx === 0 ? 0xf2fbff : (moodIdx === 1 ? 0xffe4be : (moodIdx === 3 ? 0xd6e8f8 : 0x9ec0e6));
   DP2_ATMOS_UNIFORMS.uSparkleCol.value.setHex(spHex).convertSRGBToLinear();
-  DP2_ATMOS_UNIFORMS.uSparkleInt.value = moodIdx === 0 ? 1.05 : (moodIdx === 1 ? 1.38 : 0.85);
+  DP2_ATMOS_UNIFORMS.uSparkleInt.value = moodIdx === 0 ? 1.05 : (moodIdx === 1 ? 1.38 : (moodIdx === 3 ? 0.28 : 0.85));
   DP2_ATMOS_UNIFORMS.uSprayCol.value.setHex(syHex).convertSRGBToLinear();
   DP2_ATMOS_UNIFORMS.uSunDir.value.copy(SUN_OFFSET).normalize();
 }
@@ -14227,6 +14255,117 @@ let DP2_UPDATE_ATMOSPHERE = function(){};
 })();
 /* === DETAIL-PASS-2 ATMOSPHERE END === */
 
+/* === WINTER-SNOW START: 飘雪 GPU 粒子系统（按画质档缩放数量：流畅1200/均衡3000/极致6000）+ 全局积雪材质混合状态 === */
+const SNOW_UNIFORMS = {
+  uSnowAmt: { value: 0.0 }
+};
+const SNOW_MAT_RECORDS = [];
+const SNOW_PARTICLES = (function buildWinterSnowParticles(){
+  const MAX_SNOW = 6000;
+  let sSeed = 20261225;
+  function sRnd(){ sSeed = (sSeed * 1664525 + 1013904223) >>> 0; return sSeed / 4294967296; }
+
+  const posArr   = new Float32Array(MAX_SNOW * 3);
+  const spdArr   = new Float32Array(MAX_SNOW);
+  const sizeArr  = new Float32Array(MAX_SNOW);
+  const phaseArr = new Float32Array(MAX_SNOW);
+  for(let i = 0; i < MAX_SNOW; i++){
+    posArr[i * 3]     = sRnd() * 140.0;
+    posArr[i * 3 + 1] = sRnd() * 56.0;
+    posArr[i * 3 + 2] = sRnd() * 140.0;
+    spdArr[i]   = 2.6 + sRnd() * 2.8;
+    sizeArr[i]  = 0.48 + sRnd() * 0.72;
+    phaseArr[i] = sRnd() * Math.PI * 2;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+  geo.setAttribute('aSpeed',   new THREE.BufferAttribute(spdArr, 1));
+  geo.setAttribute('aSize',    new THREE.BufferAttribute(sizeArr, 1));
+  geo.setAttribute('aPhase',   new THREE.BufferAttribute(phaseArr, 1));
+  geo.setDrawRange(0, PERF_STATE.preset.snowCount || 3000);
+
+  const uniforms = {
+    uTime:       DP2_ATMOS_UNIFORMS.uTime,
+    uSnowAmt:    SNOW_UNIFORMS.uSnowAmt,
+    uCamPos:     { value: new THREE.Vector3() },
+    uPixelRatio: { value: renderer.getPixelRatio() },
+    uDormMin:    { value: new THREE.Vector3(DORM308.cx - 38.0, DORM308.y - 1.5, DORM308.cz - 26.5) },
+    uDormMax:    { value: new THREE.Vector3(DORM308.cx + 38.0, DORM308.y + 5.2, DORM308.cz + 26.5) }
+  };
+
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.NormalBlending, toneMapped: true,
+    uniforms: uniforms,
+    vertexShader: `
+      #include <common>
+      attribute float aSpeed, aSize, aPhase;
+      uniform float uTime, uSnowAmt, uPixelRatio;
+      uniform vec3 uCamPos, uDormMin, uDormMax;
+      varying float vAlpha;
+      void main(){
+        float t = uTime;
+        vec3 rel;
+        rel.x = mod(position.x + sin(t * 0.62 + aPhase) * 3.4 + t * 1.45 - uCamPos.x, 140.0) - 70.0;
+        rel.z = mod(position.z + cos(t * 0.50 + aPhase * 1.37) * 2.8 + t * 0.85 - uCamPos.z, 140.0) - 70.0;
+        rel.y = mod(position.y - t * aSpeed - uCamPos.y + 12.0, 56.0) - 12.0;
+        vec3 worldP = uCamPos + rel;
+        float inDorm = step(uDormMin.x, worldP.x) * step(worldP.x, uDormMax.x)
+                     * step(uDormMin.y, worldP.y) * step(worldP.y, uDormMax.y)
+                     * step(uDormMin.z, worldP.z) * step(worldP.z, uDormMax.z);
+        float aboveGnd = smoothstep(0.08, 1.8, worldP.y);
+        vec4 mvPosition = viewMatrix * vec4(worldP, 1.0);
+        float dist = max(-mvPosition.z, 1.0);
+        float nearFade = smoothstep(1.2, 4.2, dist);
+        float farFade  = 1.0 - smoothstep(46.0, 72.0, dist);
+        vAlpha = uSnowAmt * aboveGnd * (1.0 - inDorm) * nearFade * farFade * (0.58 + 0.32 * sin(t * 1.7 + aPhase));
+        gl_PointSize = clamp((aSize * 122.0 * uPixelRatio) / dist, 1.4, 10.5);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: `
+      #include <common>
+      varying float vAlpha;
+      void main(){
+        if(vAlpha < 0.02) discard;
+        vec2 uv = gl_PointCoord * 2.0 - 1.0;
+        float r2 = dot(uv, uv);
+        if(r2 > 1.0) discard;
+        float soft = pow(1.0 - r2, 1.55);
+        float core = exp(-r2 * 6.5) * 0.45;
+        float a = clamp((soft + core) * vAlpha, 0.0, 0.90);
+        if(a < 0.02) discard;
+        vec3 col = mix(vec3(0.84, 0.91, 0.99), vec3(0.98, 0.99, 1.0), core);
+        gl_FragColor = vec4(col, a);
+        #include <tonemapping_fragment>
+        #include <encodings_fragment>
+      }
+    `
+  });
+
+  const points = new THREE.Points(geo, mat);
+  points.name = '冬日飘雪粒子系统';
+  points.frustumCulled = false;
+  points.userData.noShadow = true;
+  points.renderOrder = 6;
+  points.visible = false;
+  scene.add(points);
+
+  function setTier(tierKey){
+    const P = PERF_PRESETS[tierKey] || PERF_PRESETS.medium;
+    geo.setDrawRange(0, Math.min(MAX_SNOW, P.snowCount || 3000));
+    uniforms.uPixelRatio.value = renderer.getPixelRatio();
+  }
+  function setActive(on){
+    points.visible = !!on;
+  }
+  function update(camPos){
+    if(points.visible) uniforms.uCamPos.value.copy(camPos);
+  }
+  return { points: points, setTier: setTier, setActive: setActive, update: update };
+})();
+/* === WINTER-SNOW END === */
+
 /* === HD-UPGRADE START: 程序化 Canvas PBR 纹理工厂 + 玻璃/水面/地面湿润反射 + 树木颜色层次 + 黄昏默认光影 === */
 const NIGHT_WINDOW_MATS = [];
 const NIGHT_LAMP_MATS   = [];
@@ -14625,7 +14764,7 @@ function upgradeCampusToPBR(){
   function convertOneMaterial(mat, ctx){
     if(!mat || mat.isShaderMaterial) return mat;
     const cacheKey = (ctx.isOutdoorGround ? 1 : 0) | (ctx.isRoofHint ? 2 : 0) | (ctx.usesWorldUV ? 4 : 0)
-                   | (ctx.isPlateGroup ? 8 : 0) | (ctx.isFoliageHint ? 16 : 0);
+                   | (ctx.isPlateGroup ? 8 : 0) | (ctx.isFoliageHint ? 16 : 0) | (ctx.inDorm308 ? 32 : 0);
     let bucketMap = upgradedMats.get(mat);
     if(bucketMap && bucketMap.has(cacheKey)) return bucketMap.get(cacheKey);
     if(!bucketMap){ bucketMap = new Map(); upgradedMats.set(mat, bucketMap); }
@@ -14640,6 +14779,10 @@ function upgradeCampusToPBR(){
     }
     if(mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial){
       if(mat.map) fixColorMap(mat.map);
+      if(!ctx.inDorm308 && mat.map && mat.transparent && mat.depthWrite === false && mat.opacity <= 0.45 && !mat.userData.snowRecorded){
+        mat.userData.snowRecorded = true;
+        SNOW_MAT_RECORDS.push({ mat: mat, role: 'lawnPatch', origOpacity: mat.opacity });
+      }
       bucketMap.set(cacheKey, mat);
       return mat;
     }
@@ -14671,6 +14814,7 @@ function upgradeCampusToPBR(){
     let mapOut = hasMap ? mat.map : null;
     let bumpMap = null, bumpScale = 0.0, roughMap = null, emisMap = null;
     let windowMode = null;
+    let snowRole = null;
 
     const concSet = ctx.usesWorldUV ? hdConcreteUnit : hdConcreteBox;
     const stoneSet = ctx.usesWorldUV ? hdStoneUnit : hdStoneBox;
@@ -14685,6 +14829,7 @@ function upgradeCampusToPBR(){
     } else if(isAlphaLeaf || isGrassTex || (!hasMap && hsl.h >= 0.20 && hsl.h <= 0.43 && hsl.s > 0.22 && !mat.transparent)){
       // 植被/草地/灌木：自然亚热带深润绿意 + 零塑料高光，无贴图树叶补微叶凹凸
       roughness = 0.93; metalness = 0.0; envInt = 0.34;
+      snowRole = (ctx.isOutdoorGround || isGrassTex) ? 'ground' : 'foliage';
       if(!hasMap && !isAlphaLeaf){
         bumpMap = bumpLeaf; bumpScale = 0.05;
         if(hsl.s > 0.30 && hsl.l > 0.32) c.setHSL(hsl.h, hsl.s * 0.85, hsl.l * 0.90);
@@ -14692,6 +14837,7 @@ function upgradeCampusToPBR(){
     } else if(isCourtTex){
       // 户外塑胶球场：微湿亚光质感
       roughness = 0.58; metalness = 0.02; envInt = 0.78;
+      snowRole = 'pave';
     } else if(isGenericRoad || (ctx.isOutdoorGround && !hasMap && hsl.s < 0.12 && hsl.l < 0.48 && hsl.l > 0.12)){
       // 道路沥青：程序化湿润沥青纹理 + 雨后水渍低粗糙度 + Clearcoat 晚霞镜面反射！
       const aSet = isGenericRoad ? hdAsphaltWetTerrain : hdAsphaltWetBox;
@@ -14700,6 +14846,7 @@ function upgradeCampusToPBR(){
       roughMap = aSet.roughnessMap; roughness = 0.92; metalness = 0.05;
       clearcoat = 0.78; clearcoatRoughMap = aSet.roughnessMap; clearcoatRough = 0.78;
       envInt = 1.95;
+      snowRole = 'road';
     } else if(isGenericPave || (ctx.isOutdoorGround && !mat.transparent && effHsl.s < 0.22 && effHsl.l >= 0.40)){
       // 全校广场/人行道/步道/石板铺装：湿润花岗岩反射增强（保留中轴回字/扇形/孔苑等原创拼花！）
       usePhysical = true;
@@ -14709,6 +14856,7 @@ function upgradeCampusToPBR(){
       roughMap = pSet.roughnessMap; roughness = 0.90; metalness = 0.04;
       clearcoat = 0.72; clearcoatRoughMap = pSet.roughnessMap; clearcoatRough = 0.78;
       envInt = 1.85;
+      snowRole = ctx.isWoodedHill ? 'ground' : 'pave';
     } else if(isKnownGlassMap
       || (isPhong && shin >= 65 && ((effHsl.h > 0.44 && effHsl.h < 0.72) || mat.transparent || specTeal))
       || (isPhong && shin >= 38 && specTeal)
@@ -14749,31 +14897,37 @@ function upgradeCampusToPBR(){
       bumpMap = roofSet.bumpMap; bumpScale = 0.095;
       roughMap = roofSet.roughnessMap;
       roughness = 0.58; metalness = 0.12; envInt = 1.35;
+      snowRole = 'roof';
     } else if(hsl.h < 0.09 && hsl.s > 0.22 && hsl.l < 0.58){
       // 红砖裙房/红瓦坡顶
       roughness = 0.84; metalness = 0.02; envInt = 0.52;
       bumpMap = bumpBrick; bumpScale = 0.058;
+      snowRole = 'top';
     } else if(hsl.h >= 0.06 && hsl.h <= 0.14 && hsl.s > 0.24 && hsl.l < 0.52){
       // 风雨桥杉木/栈道/长椅原木
       roughness = 0.72; metalness = 0.03; envInt = 0.62;
       bumpMap = bumpWood; bumpScale = 0.052;
+      snowRole = 'top';
     } else if(isGenericStone || (!hasMap && hsl.s < 0.18 && hsl.l >= 0.34 && hsl.l < 0.82)){
       // 建筑干挂花岗岩石材外墙 / 勒脚基座 / 台阶
       mapOut = stoneSet.map;
       bumpMap = stoneSet.bumpMap; bumpScale = 0.052;
       roughMap = stoneSet.roughnessMap;
       roughness = 0.76; metalness = 0.04; envInt = 0.88;
+      snowRole = 'top';
     } else if(!hasMap){
       // 现代白墙 / 奶油抹灰 / 清水混凝土建筑外墙：程序化混凝土纹理告别纯色塑料感！
       mapOut = concSet.map;
       bumpMap = concSet.bumpMap; bumpScale = 0.045;
       roughMap = concSet.roughnessMap;
       roughness = 0.85; metalness = 0.03; envInt = 0.68;
+      snowRole = 'top';
     } else {
       // 其他已有专属贴图的建筑墙面（宿舍/教学楼贴图立面等）：叠加石材/混凝土微表面凹凸与粗糙度
       bumpMap = stoneSet.bumpMap; bumpScale = 0.026;
       roughMap = concSet.roughnessMap;
       roughness = 0.80; metalness = 0.03; envInt = 0.72;
+      if(!mat.transparent) snowRole = 'top';
     }
 
     c.convertSRGBToLinear();
@@ -14810,6 +14964,12 @@ function upgradeCampusToPBR(){
       outMat = new THREE.MeshStandardMaterial(stdOpt);
     }
     if(windowMode) NIGHT_WINDOW_MATS.push({ mat: outMat, mode: windowMode });
+    if(!ctx.inDorm308 && snowRole && !windowMode && !mat.transparent){
+      outMat.userData.snowRole = snowRole;
+      if(usePhysical && (snowRole === 'road' || snowRole === 'pave')){
+        SNOW_MAT_RECORDS.push({ mat: outMat, role: snowRole, origClearcoat: clearcoat, origEnvInt: envInt });
+      }
+    }
     bucketMap.set(cacheKey, outMat);
     return outMat;
   }
@@ -14906,15 +15066,17 @@ function upgradeCampusToPBR(){
     }
 
     // 5b. 识别网格语义角色（仅用于视觉材质分类，不改动任何位置与几何）
-    let inPlateGroup = false, noSh = false;
+    let inPlateGroup = false, noSh = false, inDorm308 = false;
     for(let p0 = obj; p0; p0 = p0.parent){
       if(p0.name === '楼号牌') inPlateGroup = true;
+      if(p0.name === '卧龙岗3栋回字形四合院与130宿舍1比1实景') inDorm308 = true;
       if(p0.userData && p0.userData.noShadow) noSh = true;
     }
     const isFlatGround = !!(geo && (geo.type === 'ShapeGeometry' || geo.type === 'PlaneGeometry' || geo.type === 'CircleGeometry' || geo.type === 'RingGeometry')
                             && Math.abs(obj.rotation.x + Math.PI / 2) < 0.15);
     obj.getWorldPosition(tmpV);
     const isOutdoorGround = isFlatGround && (tmpV.y < 2.2);
+    const isWoodedHill = !!(isOutdoorGround && geo && geo.attributes && geo.attributes.color);
     const isRoofHint = !!(geo && (geo.type === 'ConeGeometry' || (Math.abs(obj.rotation.x) > 0.18 && Math.abs(obj.rotation.x) < 1.35)
                           || (Math.abs(obj.rotation.z) > 0.18 && Math.abs(obj.rotation.z) < 1.35)));
     const isGrassCloud = !!(obj.isInstancedMesh && obj.count > 6000);
@@ -14922,10 +15084,12 @@ function upgradeCampusToPBR(){
 
     const ctx = {
       isOutdoorGround: isOutdoorGround,
+      isWoodedHill: isWoodedHill,
       isRoofHint: isRoofHint,
       usesWorldUV: usesWorldUV,
       isPlateGroup: inPlateGroup,
-      isFoliageHint: isGrassCloud
+      isFoliageHint: isGrassCloud,
+      inDorm308: inDorm308
     };
 
     if(Array.isArray(obj.material)){
@@ -14996,13 +15160,82 @@ for(let i = 0; i < DP2_NOCAST_MESHES.length; i++){
   m.receiveShadow = true;
 }
 
-/* === DETAIL-PASS-2 + PERF-PASS: 全校乔木/垂柳/棕榈/芦苇/花丛/草坪 GPU 顶点风吹摆动 + 草坪远距平滑收缩 === */
+/* === DETAIL-PASS-2 + PERF-PASS + WINTER-SNOW: GPU 顶点风吹摆动 + 草坪远距平滑收缩 + 全校地面/屋顶/树冠积雪材质混合 === */
 (function applyDetailPass2WindShaders(){
   const patchedMats = new Set();
-  function patchWindMat(mat, amp, anchorMode, withGrassFade){
+  const SNOW_FRAG_COMMON = `
+    uniform float uSnowAmt;
+    varying vec3 vSnowWorldP;
+    varying vec3 vSnowWorldN;
+    float snHash(vec2 p){
+      vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+      p3 += dot(p3, p3.yzx + 33.33);
+      return fract((p3.x + p3.y) * p3.z);
+    }
+    float snNoise(vec2 p){
+      vec2 i = floor(p), f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(snHash(i), snHash(i + vec2(1.0, 0.0)), f.x),
+        mix(snHash(i + vec2(0.0, 1.0)), snHash(i + vec2(1.0, 1.0)), f.x),
+        f.y
+      );
+    }
+  `;
+  function snowMaskExpr(role){
+    if(role === 'ground')  return 'smoothstep(0.15, 0.55, snUp) * mix(0.76, 0.94, snDrift)';
+    if(role === 'pave')    return 'smoothstep(0.25, 0.65, snUp) * mix(0.56, 0.82, snDrift)';
+    if(role === 'road')    return 'smoothstep(0.35, 0.72, snUp) * mix(0.36, 0.66, snDrift)';
+    if(role === 'roof')    return 'smoothstep(0.20, 0.58, snUp) * mix(0.70, 0.92, snDrift)';
+    if(role === 'foliage') return 'smoothstep(-0.18, 0.55, max(snUp, 0.14)) * mix(0.48, 0.84, snDrift)';
+    if(role === 'grass')   return 'mix(0.66, 0.88, snDrift)';
+    return 'smoothstep(0.60, 0.86, snUp) * mix(0.62, 0.86, snDrift)';
+  }
+  function injectSnowShader(shader, role){
+    shader.uniforms.uSnowAmt = SNOW_UNIFORMS.uSnowAmt;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vSnowWorldP;
+        varying vec3 vSnowWorldN;
+      `)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 snWPos = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          snWPos = instanceMatrix * snWPos;
+        #endif
+        snWPos = modelMatrix * snWPos;
+        vSnowWorldP = snWPos.xyz;
+        vec3 snObjN = objectNormal;
+        #ifdef USE_INSTANCING
+          snObjN = mat3(instanceMatrix) * snObjN;
+        #endif
+        vSnowWorldN = normalize(mat3(modelMatrix) * snObjN + vec3(0.0, 0.0001, 0.0));
+      `);
+    const maskCode = snowMaskExpr(role);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${SNOW_FRAG_COMMON}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float snMask = 0.0;
+        if(uSnowAmt > 0.001){
+          vec3 snN = normalize(vSnowWorldN);
+          float snUp = gl_FrontFacing ? snN.y : -snN.y;
+          float snDrift = snNoise(vSnowWorldP.xz * 0.055) * 0.65 + snNoise(vSnowWorldP.xz * 0.22 + vec2(17.3, 9.1)) * 0.35;
+          snMask = (${maskCode}) * uSnowAmt;
+          vec3 snCol = mix(vec3(0.60, 0.70, 0.82), vec3(0.80, 0.86, 0.94), snDrift);
+          diffuseColor.rgb = mix(diffuseColor.rgb, snCol, snMask);
+        }
+      `)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        if(snMask > 0.001){
+          roughnessFactor = mix(roughnessFactor, 0.82, snMask * 0.85);
+        }
+      `);
+  }
+
+  function patchWindMat(mat, amp, anchorMode, withGrassFade, snowRole){
     if(!mat || mat.isShaderMaterial || patchedMats.has(mat)) return;
     patchedMats.add(mat);
-    const cacheKey = 'dp2_wind_' + amp.toFixed(2) + '_' + anchorMode + (withGrassFade ? '_gf' : '');
+    const cacheKey = 'dp2_wind_' + amp.toFixed(2) + '_' + anchorMode + (withGrassFade ? '_gf' : '') + (snowRole ? ('_sn_' + snowRole) : '');
     mat.customProgramCacheKey = function(){ return cacheKey; };
     mat.onBeforeCompile = function(shader){
       shader.uniforms.uWindTime     = DP2_WIND_UNIFORMS.uWindTime;
@@ -15037,6 +15270,19 @@ for(let i = 0; i < DP2_NOCAST_MESHES.length; i++){
           transformed *= clamp((uGrassFadeDist - dp2CamD) / 28.0, 0.0, 1.0);
           ` : ''}
         `);
+      if(snowRole) injectSnowShader(shader, snowRole);
+    };
+    mat.needsUpdate = true;
+  }
+
+  function patchSnowStaticMat(mat, role){
+    if(!mat || mat.isShaderMaterial || patchedMats.has(mat)) return;
+    if(!mat.isMeshStandardMaterial && !mat.isMeshPhysicalMaterial) return;
+    patchedMats.add(mat);
+    const cacheKey = 'winter_snow_' + role;
+    mat.customProgramCacheKey = function(){ return cacheKey; };
+    mat.onBeforeCompile = function(shader){
+      injectSnowShader(shader, role);
     };
     mat.needsUpdate = true;
   }
@@ -15050,21 +15296,33 @@ for(let i = 0; i < DP2_NOCAST_MESHES.length; i++){
     mats.forEach(m => {
       if(!m || m.isShaderMaterial) return;
       if(isGrass){
-        // 37,000+ 簇立体小草：底根固定、草尖随风呈草浪拂动 + 远距平滑收缩
-        patchWindMat(m, 0.36, 1, true);
+        // 37,000+ 簇立体小草：底根固定、草尖随风呈草浪拂动 + 远距平滑收缩 + 冬日覆雪
+        patchWindMat(m, 0.36, 1, true, 'grass');
       } else if(obj.userData && obj.userData.isFbxTreeLeaf){
-        // Blender 归一化低模树冠（局部高度 0.33~1.0，放大 7~12m）：下冠贴枝微动、上冠轻柔随风摆动
-        patchWindMat(m, 0.22, 2, false);
+        // Blender 归一化低模树冠（局部高度 0.33~1.0，放大 7~12m）：下冠贴枝微动、上冠轻柔随风摆动 + 树冠积雪
+        patchWindMat(m, 0.22, 2, false, 'foliage');
       } else if(m.alphaTest && m.alphaTest > 0.15){
         if(!obj.castShadow && !(obj.userData && obj.userData.isFbxWillow)){
-          // 湖边芦苇、繁花丛：底端锚定、枝叶轻快摇曳
-          patchWindMat(m, 0.68, 1, false);
+          // 湖边芦苇、繁花丛：底端锚定、枝叶轻快摇曳 + 霜雪点缀
+          patchWindMat(m, 0.68, 1, false, 'foliage');
         } else {
-          // 乔木树冠、垂柳、棕榈叶：多频阵风饱满摆动
-          patchWindMat(m, 1.15, 0, false);
+          // 乔木树冠、垂柳、棕榈叶：多频阵风饱满摆动 + 树冠积雪
+          patchWindMat(m, 1.15, 0, false, 'foliage');
         }
       }
     });
+  });
+
+  // 为全校其余室外地面、道路、广场、坡屋顶与建筑顶面材质挂载积雪混合着色器（零新增几何、零室内穿透）
+  worldRoot.traverse(obj => {
+    if(!obj.isMesh || !obj.material) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for(let i = 0; i < mats.length; i++){
+      const m = mats[i];
+      if(m && m.userData && m.userData.snowRole && !patchedMats.has(m)){
+        patchSnowStaticMat(m, m.userData.snowRole);
+      }
+    }
   });
 })();
 
@@ -15479,13 +15737,13 @@ const DP2_POST_STATE = {
 };
 function DP2_POST_SYNC_MOOD(moodIdx, M){
   DP2_POST_STATE.exposure = M.exposure;
-  DP2_POST_STATE.bloomThreshold = moodIdx === 0 ? 1.08 : (moodIdx === 1 ? 0.88 : 0.74);
-  DP2_POST_STATE.bloomStrength  = moodIdx === 0 ? 0.30 : (moodIdx === 1 ? 0.48 : 0.62);
+  DP2_POST_STATE.bloomThreshold = moodIdx === 0 ? 1.08 : (moodIdx === 1 ? 0.88 : (moodIdx === 3 ? 0.86 : 0.74));
+  DP2_POST_STATE.bloomStrength  = moodIdx === 0 ? 0.30 : (moodIdx === 1 ? 0.48 : (moodIdx === 3 ? 0.42 : 0.62));
   if(typeof DP2_SPARKLE_SYNC === 'function') DP2_SPARKLE_SYNC(moodIdx, M);
 }
 
 /* ============================================================
-   一键实时光影模式切换（默认：🌅 金色黄昏，可切 ☀ 晴朗午后 / 🌙 璀璨夜景）+ 实时阴影开关
+   一键实时光影模式切换（默认：🌅 金色黄昏，可切 ☀ 晴朗午后 / 🌙 璀璨夜景 / ❄️ 冬日雪景）+ 实时阴影开关
    ============================================================ */
 const LIGHTING_MODES = [
   {
@@ -15526,12 +15784,45 @@ const LIGHTING_MODES = [
     env: ['#091326', '#1c3252', '#121822', '#b0d0ff'],
     wDeep: 0x071520, wShal: 0x0e2432, wSky: 0x0f1e38, wMid: 0x182e4e, wHor: 0x243c5c, wSunBand: 0x3e6292, wSun: 0xb8d8ff,
     winEmissive: 0xffcb78, winMapInt: 1.35, winSolidInt: 0.56
+  },
+  {
+    label: '❄️ 冬日雪景',
+    isSnow: true,
+    sunOff: [-290, 68, -320], sunCol: 0xd6e8ff, sunInt: 1.45,
+    hemiSky: 0x9bbce0, hemiGnd: 0x7c8fa6, hemiInt: 0.88,
+    fillCol: 0x8eb0d8, fillInt: 0.42, fillPos: [200, 110, 220],
+    exposure: 1.02,
+    fogCol: 0xb4c8dc, fogDens: 0.00088,
+    skyZ: 0x4b688a, skyMid: 0x85a0bc, skyH: 0xc8d8e6, sunBand: 0xdce8f4, skyHalo: 0xeaf4ff,
+    cld: 0xe6eff7, cldT: 0x7e93aa, night: 0.0,
+    env: ['#4b688a', '#c8d8e6', '#8ea2b8', '#eef6ff'],
+    wDeep: 0x264458, wShal: 0x4e748c, wSky: 0x6280a0, wMid: 0x96aec6, wHor: 0xcad8e6, wSunBand: 0xdce8f4, wSun: 0xeef6ff,
+    winEmissive: 0xffb85c, winMapInt: 1.05, winSolidInt: 0.30
   }
 ];
+const SNOW_LIGHT_IDX = 3;
 let curLightIdx = 1;
+let prevNonSnowLightIdx = 1;
+function applySnowMode(isSnow){
+  SNOW_UNIFORMS.uSnowAmt.value = isSnow ? 1.0 : 0.0;
+  WATER_SHADER_UNIFORMS.uIceAmt.value = isSnow ? 1.0 : 0.0;
+  SNOW_PARTICLES.setActive(isSnow);
+  // 室外地面/草坪贴花在雪景下减弱雨后镜面反射并淡出绿草斑块，切回时完全复原
+  for(let i = 0; i < SNOW_MAT_RECORDS.length; i++){
+    const rec = SNOW_MAT_RECORDS[i];
+    if(rec.role === 'lawnPatch'){
+      rec.mat.opacity = isSnow ? (rec.origOpacity * 0.12) : rec.origOpacity;
+    } else if(rec.role === 'road' || rec.role === 'pave'){
+      if(rec.mat.clearcoat !== undefined) rec.mat.clearcoat = isSnow ? 0.08 : rec.origClearcoat;
+      rec.mat.envMapIntensity = isSnow ? (rec.origEnvInt * 0.45) : rec.origEnvInt;
+    }
+  }
+}
 function applyLightingMood(idx){
   curLightIdx = idx % LIGHTING_MODES.length;
   const M = LIGHTING_MODES[curLightIdx];
+  const isSnow = !!M.isSnow;
+  if(!isSnow) prevNonSnowLightIdx = curLightIdx;
   SUN_OFFSET.set(M.sunOff[0], M.sunOff[1], M.sunOff[2]);
   sun.color.setHex(M.sunCol).convertSRGBToLinear(); sun.intensity = M.sunInt;
   hemiLight.color.setHex(M.hemiSky).convertSRGBToLinear();
@@ -15567,31 +15858,48 @@ function applyLightingMood(idx){
 
   // 在天空 Uniform 更新后立刻重烘 HDR PMREM，使玻璃幕墙与湿润地面的反射与新天色 100% 同步！
   applyCampusEnvMap(M.env[0], M.env[1], M.env[2], M.env[3]);
-  // 黄昏/夜景自动点亮全校暖光建筑玻璃幕墙！
+  // 黄昏/夜景/雪景自动点亮全校暖光建筑玻璃幕墙！
   const wCol = new THREE.Color(M.winEmissive).convertSRGBToLinear();
   for(let i = 0; i < NIGHT_WINDOW_MATS.length; i++){
     const entry = NIGHT_WINDOW_MATS[i];
     entry.mat.emissive.copy(wCol);
     entry.mat.emissiveIntensity = (entry.mode === 'mapped') ? M.winMapInt : M.winSolidInt;
   }
-  /* DETAIL-PASS-1: 按晴朗午后 / 金色黄昏 / 璀璨夜景自动调节路灯光晕亮度 */
-  const haloOp = curLightIdx === 0 ? 0.10 : (curLightIdx === 1 ? 0.58 : 0.88);
+  /* DETAIL-PASS-1 + WINTER-SNOW: 按晴朗午后 / 金色黄昏 / 璀璨夜景 / 冬日雪景自动调节路灯暖光光晕 */
+  const haloOp = curLightIdx === 0 ? 0.10 : (curLightIdx === 1 ? 0.58 : (isSnow ? 0.78 : 0.88));
+  const haloHex = isSnow ? 0xffc662 : 0xffd888;
   for(let i = 0; i < DP1_HALO_MATS.length; i++){
     DP1_HALO_MATS[i].opacity = haloOp;
+    DP1_HALO_MATS[i].color.setHex(haloHex).convertSRGBToLinear();
   }
+  applySnowMode(isSnow);
   /* DETAIL-PASS-2: 同步后期曝光/辉光强度与湖面波光强度 */
   if(typeof DP2_POST_SYNC_MOOD === 'function') DP2_POST_SYNC_MOOD(curLightIdx, M);
-  WATER_SHADER_UNIFORMS.uSparkleInt.value = curLightIdx === 0 ? 1.15 : (curLightIdx === 1 ? 1.35 : 0.72);
+  WATER_SHADER_UNIFORMS.uSparkleInt.value = curLightIdx === 0 ? 1.15 : (curLightIdx === 1 ? 1.35 : (isSnow ? 0.35 : 0.72));
   markShadowDirty(); /* PERF-PASS: 切换光影模式时按需刷新阴影与倒影 */
   markReflDirty();
   const btnL = document.getElementById('btnLight');
   if(btnL) btnL.textContent = M.label;
+  const btnSnow = document.getElementById('btnSnow');
+  if(btnSnow){
+    btnSnow.textContent = isSnow ? '❄️ 雪景:开' : '❄️ 雪景:关';
+    btnSnow.classList.toggle('active', isSnow);
+  }
 }
 (function wireLightingButtons(){
   const btnL = document.getElementById('btnLight');
-  if(btnL) btnL.addEventListener('click', () => applyLightingMood((curLightIdx + 1) % LIGHTING_MODES.length));
+  if(btnL) btnL.addEventListener('click', e => {
+    e.stopPropagation();
+    applyLightingMood((curLightIdx + 1) % LIGHTING_MODES.length);
+  });
+  const btnSnow = document.getElementById('btnSnow');
+  if(btnSnow) btnSnow.addEventListener('click', e => {
+    e.stopPropagation();
+    applyLightingMood(curLightIdx === SNOW_LIGHT_IDX ? prevNonSnowLightIdx : SNOW_LIGHT_IDX);
+  });
   const btnS = document.getElementById('btnShadow');
-  if(btnS) btnS.addEventListener('click', () => {
+  if(btnS) btnS.addEventListener('click', e => {
+    e.stopPropagation();
     const on = !renderer.shadowMap.enabled;
     renderer.shadowMap.enabled = on;
     sun.castShadow = on;
@@ -16366,9 +16674,11 @@ const DP2_RENDER_PIPELINE = (function initDetailPass2RenderPipeline(){
     WATER_SHADER_UNIFORMS.uReflMap.value = reflRT.texture;
     WATER_SHADER_UNIFORMS.uReflEnabled.value = 1.0;
 
-    // 隐藏水面本身 + 隐藏倒影中不可见的细碎地面/草坪/空调微细节 + 保留待更新的阴影标志
+    // 隐藏水面本身 + 隐藏倒影中不可见的细碎地面/草坪/空调微细节/飘雪粒子 + 保留待更新的阴影标志
     for(let i = 0; i < WATER_MESHES.length; i++) WATER_MESHES[i].visible = false;
     if(window.__dp2LakeSparkles) window.__dp2LakeSparkles.visible = false;
+    const prevSnowVis = SNOW_PARTICLES.points.visible;
+    SNOW_PARTICLES.points.visible = false;
     for(let i = 0; i < PERF_REFL_HIDE_LIST.length; i++){
       if(PERF_REFL_HIDE_LIST[i].lodVis) PERF_REFL_HIDE_LIST[i].mesh.visible = false;
     }
@@ -16389,6 +16699,7 @@ const DP2_RENDER_PIPELINE = (function initDetailPass2RenderPipeline(){
     renderer.shadowMap.needsUpdate = prevNeedsShadow;
     for(let i = 0; i < WATER_MESHES.length; i++) WATER_MESHES[i].visible = true;
     if(window.__dp2LakeSparkles) window.__dp2LakeSparkles.visible = true;
+    SNOW_PARTICLES.points.visible = prevSnowVis;
     for(let i = 0; i < PERF_REFL_HIDE_LIST.length; i++){
       if(PERF_REFL_HIDE_LIST[i].lodVis) PERF_REFL_HIDE_LIST[i].mesh.visible = true;
     }
@@ -16566,8 +16877,9 @@ const PERF_CONTROLLER = (function initPerfController(){
     DP2_RENDER_PIPELINE.resize();
     markReflDirty();
 
-    // 4. 立即刷新低模树数量/阴影 + LOD 距离裁剪与草坪淡出距离
+    // 4. 立即刷新低模树数量/阴影 + 飘雪粒子档位 + LOD 距离裁剪与草坪淡出距离
     if(typeof applyTreeQualityTier === 'function') applyTreeQualityTier(P.key);
+    SNOW_PARTICLES.setTier(P.key);
     PERF_STATE.lodDirty = true;
     updatePerfLOD(camera.position, true);
 
@@ -16868,6 +17180,7 @@ function tick(){
     }
   }
   if(typeof DP2_UPDATE_ATMOSPHERE === 'function') DP2_UPDATE_ATMOSPHERE(t, dt);
+  SNOW_PARTICLES.update(camera.position);
 
   DP2_RENDER_PIPELINE.render(t);
   PERF_CONTROLLER.onFrame(nowPerf);
