@@ -4299,7 +4299,8 @@ const PERF_PRESETS = {
     lodMul: 0.50,
     treeShadow: 'none',
     snowCount: 600,
-    canteenNpcCount: 3
+    canteenNpcCount: 3,
+    studentNpcCount: 30
   },
   medium: {
     key: 'medium', label: '均衡',
@@ -4318,7 +4319,8 @@ const PERF_PRESETS = {
     lodMul: 0.90,
     treeShadow: 'trunk',
     snowCount: 1500,
-    canteenNpcCount: 5
+    canteenNpcCount: 5,
+    studentNpcCount: 60
   },
   high: {
     key: 'high', label: '极致',
@@ -4337,7 +4339,8 @@ const PERF_PRESETS = {
     lodMul: 1.65,
     treeShadow: 'both',
     snowCount: 3200,
-    canteenNpcCount: 7
+    canteenNpcCount: 7,
+    studentNpcCount: 100
   }
 };
 const PERF_TREE_INSTANCES = [];
@@ -16256,6 +16259,7 @@ let cardOpen = false;
 let canteenOpen = false;
 let CANTEEN_SYSTEM = null;
 let BIKE_SYSTEM = null;
+let STUDENT_NPC_SYSTEM = null;
 
 const canvas = renderer.domElement;
 const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints>0;
@@ -18100,6 +18104,409 @@ BIKE_SYSTEM = (function initBikeSystem(){
 })();
 
 /* ============================================================
+   校园生动化：实例化漫步学生 NPC 系统（4 次 InstancedMesh 合批：双腿摆动 + 彩色上衣 + 头 + 头发）
+   - 沿校园主道路往返行走，严格避开水体、建筑内部、食堂排队区与共享单车停放区
+   - 数量按画质档自动切换：流畅 30 / 均衡 60 / 极致 100
+   - 远距离分级降频更新（近景每帧 / 中景 3 帧 / 远景 8 帧 / 极远 24 帧），零每帧 GC
+   ============================================================ */
+STUDENT_NPC_SYSTEM = (function initStudentNpcSystem(){
+  try {
+  const MAX_STUDENTS = 100;
+  const sx = 1 / S_XZ, sy = 1 / S_Y;
+
+  // 确定性伪随机数（保证每次打开布局稳定美观）
+  let _seed = 20260418;
+  function sRnd(){
+    _seed = (_seed * 1664525 + 1013904223) >>> 0;
+    return _seed / 4294967296;
+  }
+
+  // 安全位置校验：必须在校园内、不在水体、不在建筑包围盒及旋转碰撞体内、避开食堂排队区
+  const c1Rect = B.canteen1 ? rectPx(B.canteen1[0], B.canteen1[1], B.canteen1[2], B.canteen1[3]) : null;
+  const c1Rot  = B_ROT.canteen1 || 0;
+  const c1QueueX = c1Rect ? ((c1Rect[0] + c1Rect[2]) * 0.5 + ((c1Rect[3] - c1Rect[1]) * 0.5 + 4.5) * Math.sin(c1Rot)) : 1e9;
+  const c1QueueZ = c1Rect ? ((c1Rect[1] + c1Rect[3]) * 0.5 + ((c1Rect[3] - c1Rect[1]) * 0.5 + 4.5) * Math.cos(c1Rot)) : 1e9;
+
+  function isInBlocker(mx, mz, pad){
+    for(let i = 0; i < BLOCKERS.length; i++){
+      const b = BLOCKERS[i];
+      if(b.rot){
+        const dx = mx - b.cx, dz = mz - b.cz;
+        const lx =  dx * b.cs - dz * b.sn;
+        const lz =  dx * b.sn + dz * b.cs;
+        if(Math.abs(lx) < b.hx + pad && Math.abs(lz) < b.hz + pad) return true;
+      } else if(mx > b.x1 - pad && mx < b.x2 + pad && mz > b.z1 - pad && mz < b.z2 + pad){
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function isSafeStudentPos(mx, mz){
+    if(!pointInPoly(CAMPUS_W, mx, mz)) return false;
+    if(inAnyWater(mx, mz)) return false;
+    if(inAnyB(mx, mz, 0.9)) return false;
+    if(isInBlocker(mx, mz, 0.85)) return false;
+    const qdx = mx - c1QueueX, qdz = mz - c1QueueZ;
+    if(qdx * qdx + qdz * qdz < 6.5 * 6.5) return false;
+    return true;
+  }
+
+  // 从现有 ROADS 坐标表构建校园主干道折线（绝不修改 ROADS 原始数据）
+  const ROAD_SPECS = [
+    { key: 'nanhu',         sliceStart: 0, sliceEnd: 3, weight: 3 }, // 南湖路主段（南门/厚德广场/行政楼/综合楼/演艺中心）
+    { key: 'fuwendadao',    sliceStart: 1, sliceEnd: 7, weight: 3 }, // 敷文大道校内段（北湖路至南湖路）
+    { key: 'guigu',         sliceStart: 0, sliceEnd: 2, weight: 3 }, // 硅谷大道（南硅谷/敷文园/西区球场/西北科研楼）
+    { key: 'youlin',        sliceStart: 0, sliceEnd: 2, weight: 2 }, // 有邻路（图书馆北/体育馆南）
+    { key: 'wuhuan',        sliceStart: 0, sliceEnd: 2, weight: 2 }, // 五环路（田径场/盘龙树/体育馆北）
+    { key: 'fengqi',        sliceStart: 0, sliceEnd: 2, weight: 2 }, // 风起路（卧龙岗宿舍区主干道）
+    { key: 'beihu',         sliceStart: 0, sliceEnd: 2, weight: 2 }, // 北湖路（北门/英雄馆/校史馆/二食堂/美食街）
+    { key: 'canteen1North', sliceStart: 0, sliceEnd: 4, weight: 2 }, // 一食堂北主干道
+    { key: 'liangcun',      sliceStart: 0, sliceEnd: 3, weight: 1 }, // 梁村路
+    { key: 'ziqiang',       sliceStart: 0, sliceEnd: 2, weight: 1 }, // 自强路
+    { key: 'xihuan',        sliceStart: 0, sliceEnd: 2, weight: 1 }, // 西环路
+    { key: 'donghuan',      sliceStart: 0, sliceEnd: 3, weight: 1 }  // 东环路
+  ];
+
+  const ROUTES = [];
+  const WEIGHTED_ROUTES = [];
+  for(let ri = 0; ri < ROAD_SPECS.length; ri++){
+    const sp = ROAD_SPECS[ri];
+    const rd = ROADS[sp.key];
+    if(!rd || !rd.pts || rd.pts.length < 2) continue;
+    const rawPts = rd.pts.slice(sp.sliceStart, sp.sliceEnd);
+    if(rawPts.length < 2) continue;
+    const pts = [];
+    for(let i = 0; i < rawPts.length; i++){
+      pts.push([WX(rawPts[i][0]), WZ(rawPts[i][1])]);
+    }
+    const segLens = [];
+    const cumLens = [0];
+    let totalLen = 0;
+    for(let i = 0; i < pts.length - 1; i++){
+      const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+      segLens.push(l);
+      totalLen += l;
+      cumLens.push(totalLen);
+    }
+    if(totalLen < 12) continue;
+    const route = {
+      key: sp.key,
+      pts: pts,
+      segLens: segLens,
+      cumLens: cumLens,
+      totalLen: totalLen,
+      halfW: (rd.w || 12) * M_PER_PX * 0.5
+    };
+    ROUTES.push(route);
+    for(let w = 0; w < sp.weight; w++) WEIGHTED_ROUTES.push(route);
+  }
+
+  function sampleRouteAt(route, u, laneOff, out){
+    const targetD = clamp(u, 0, 1) * route.totalLen;
+    let segIdx = 0;
+    const lastSeg = route.segLens.length - 1;
+    while(segIdx < lastSeg && route.cumLens[segIdx + 1] < targetD) segIdx++;
+    const segLen = route.segLens[segIdx] || 1;
+    const localT = clamp((targetD - route.cumLens[segIdx]) / segLen, 0, 1);
+    const a = route.pts[segIdx], b = route.pts[segIdx + 1];
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const ux = dx / segLen, uz = dz / segLen;
+    // 法向偏移至道路边缘/人行道侧（避开道路正中观光车车道）
+    const nx = -uz, nz = ux;
+    out.mx = a[0] + dx * localT + nx * laneOff;
+    out.mz = a[1] + dz * localT + nz * laneOff;
+    out.ux = ux;
+    out.uz = uz;
+  }
+
+  // 查找某条路线在指定车道偏移下的最长连续安全巡游区间 [uMin, uMax]
+  const _probeOut = { mx: 0, mz: 0, ux: 0, uz: 1 };
+  function findSafeSpan(route, laneOff){
+    const N = Math.max(16, Math.min(80, Math.ceil(route.totalLen / 8)));
+    let bestStart = -1, bestEnd = -1, bestLen = 0;
+    let curStart = -1;
+    for(let i = 0; i <= N; i++){
+      const u = i / N;
+      sampleRouteAt(route, u, laneOff, _probeOut);
+      if(isSafeStudentPos(_probeOut.mx, _probeOut.mz)){
+        if(curStart < 0) curStart = i;
+        if(i - curStart > bestLen){
+          bestLen = i - curStart;
+          bestStart = curStart;
+          bestEnd = i;
+        }
+      } else {
+        curStart = -1;
+      }
+    }
+    if(bestLen < 2) return null;
+    // 内缩 1% 边距避免贴近不安全边界
+    const u0 = bestStart / N, u1 = bestEnd / N;
+    const pad = Math.min(0.015, (u1 - u0) * 0.08);
+    return { uMin: u0 + pad, uMax: u1 - pad };
+  }
+
+  /* ---- 1. 实例化低模小人几何与材质（仅 4 个 InstancedMesh，合批渲染全部 100 名学生） ---- */
+  const studentGroup = new THREE.Group();
+  studentGroup.name = '校园漫步学生NPC';
+  studentGroup.userData.noMerge = true;
+
+  // 左/右腿共享几何，原点移至髋关节顶部以便自然前后摆动
+  const legGeo = new THREE.BoxGeometry(0.13 * sx, 0.72 * sy, 0.16 * sx);
+  legGeo.translate(0, -0.36 * sy, 0);
+  const torsoGeo = new THREE.BoxGeometry(0.42 * sx, 0.58 * sy, 0.24 * sx);
+  const headGeo  = new THREE.SphereGeometry(0.155 * sx, 7, 5);
+  const hairGeo  = new THREE.SphereGeometry(0.164 * sx, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.56);
+
+  const matLegs  = new THREE.MeshLambertMaterial({ color: 0x2b3646 });
+  const matTorso = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const matHead  = new THREE.MeshLambertMaterial({ color: 0xf1cab0 });
+  const matHair  = new THREE.MeshLambertMaterial({ color: 0x24201e });
+
+  const imLegs  = new THREE.InstancedMesh(legGeo,   matLegs,  MAX_STUDENTS * 2);
+  const imTorso = new THREE.InstancedMesh(torsoGeo, matTorso, MAX_STUDENTS);
+  const imHead  = new THREE.InstancedMesh(headGeo,  matHead,  MAX_STUDENTS);
+  const imHair  = new THREE.InstancedMesh(hairGeo,  matHair,  MAX_STUDENTS);
+
+  // 丰富校园学生穿搭色板（清新多彩，远近皆有辨识度）
+  const SHIRT_PALETTE = [
+    0x3b82d6, 0xe87a38, 0xf2f0e6, 0x3ea872, 0xc84654, 0x8668c4,
+    0xe8c248, 0x2a9d9f, 0xd96b96, 0x395886, 0x7cb342, 0xe58c7a,
+    0x5c7cfa, 0x455a64
+  ];
+
+  const students = [];
+  const _colTmp = new THREE.Color();
+
+  if(WEIGHTED_ROUTES.length > 0){
+    for(let i = 0; i < MAX_STUDENTS; i++){
+      // 按轮询+加权均匀铺满全校主干道，确保流畅档前 30 人即覆盖全部主路
+      const route = WEIGHTED_ROUTES[i % WEIGHTED_ROUTES.length];
+      const side = (i % 2 === 0) ? 1 : -1;
+      const baseOff = Math.min(route.halfW * 0.72, 3.1) + (sRnd() - 0.5) * 0.45;
+      let laneOff = side * baseOff;
+      let span = findSafeSpan(route, laneOff);
+      if(!span){
+        laneOff = side * Math.min(route.halfW * 0.35, 1.4);
+        span = findSafeSpan(route, laneOff);
+      }
+      if(!span){
+        laneOff = 0;
+        span = findSafeSpan(route, 0) || { uMin: 0.05, uMax: 0.95 };
+      }
+
+      // 每名学生在所属路段分配一段 25%~65% 长度的往返区间（避免扎堆）
+      const avail = span.uMax - span.uMin;
+      const subSpan = Math.min(avail, Math.max(avail * 0.35, 45 / Math.max(route.totalLen, 1)));
+      const subStart = span.uMin + sRnd() * Math.max(0, avail - subSpan);
+      const uMin = subStart;
+      const uMax = Math.min(span.uMax, subStart + subSpan);
+      const initU = uMin + sRnd() * Math.max(0.01, uMax - uMin);
+      const dir = (sRnd() < 0.5) ? 1 : -1;
+      const speedW = 1.25 + sRnd() * 0.55; // 世界真实步行速度 1.25 ~ 1.80 m/s
+      const scaleH = 0.94 + sRnd() * 0.12;
+
+      sampleRouteAt(route, initU, laneOff, _probeOut);
+      const initYaw = Math.atan2(_probeOut.ux * dir, _probeOut.uz * dir);
+
+      students.push({
+        route: route,
+        laneOff: laneOff,
+        uMin: uMin,
+        uMax: uMax,
+        u: initU,
+        dir: dir,
+        speedW: speedW,
+        speedM: speedW / S_XZ,
+        scaleH: scaleH,
+        phase: sRnd() * Math.PI * 2,
+        yaw: initYaw,
+        mx: _probeOut.mx,
+        mz: _probeOut.mz,
+        baseY: Math.max(0.09, getGroundY(_probeOut.mx, _probeOut.mz)),
+        accumDt: 0
+      });
+
+      _colTmp.setHex(SHIRT_PALETTE[i % SHIRT_PALETTE.length]);
+      imTorso.setColorAt(i, _colTmp);
+    }
+    if(imTorso.instanceColor) imTorso.instanceColor.needsUpdate = true;
+  }
+
+  let activeCount = clamp(PERF_STATE.preset.studentNpcCount || 60, 0, students.length);
+  [imLegs, imTorso, imHead, imHair].forEach(im => {
+    im.castShadow = false;
+    im.receiveShadow = true;
+    im.frustumCulled = false;
+    studentGroup.add(im);
+  });
+  imLegs.count  = activeCount * 2;
+  imTorso.count = activeCount;
+  imHead.count  = activeCount;
+  imHair.count  = activeCount;
+  worldRoot.add(studentGroup);
+
+  /* ---- 2. 零 GC 矩阵复用与单人姿态写入 ---- */
+  const _sMtx  = new THREE.Matrix4();
+  const _sPos  = new THREE.Vector3();
+  const _sQuat = new THREE.Quaternion();
+  const _sEul  = new THREE.Euler();
+  const _sScl  = new THREE.Vector3(1, 1, 1);
+  const _sOut  = { mx: 0, mz: 0, ux: 0, uz: 1 };
+
+  const LEG_SEP_X = 0.11 * sx;
+  const HIP_Y     = 0.72 * sy;
+  const TORSO_Y   = 1.01 * sy;
+  const HEAD_Y    = 1.46 * sy;
+  const HAIR_Y    = 1.50 * sy;
+
+  function writeStudentMatrices(i, st){
+    const sh = st.scaleH;
+    const mx = st.mx, mz = st.mz, by = st.baseY;
+    const yaw = st.yaw;
+    const cs = Math.cos(yaw), sn = Math.sin(yaw);
+    const swing = Math.sin(st.phase) * 0.52;
+    const bob   = Math.abs(Math.sin(st.phase)) * 0.032 * sy * sh;
+
+    _sScl.set(sh, sh, sh);
+
+    // 左腿（绕局部 X 轴前摆）
+    _sEul.set(swing, yaw, 0, 'YXZ');
+    _sQuat.setFromEuler(_sEul);
+    _sPos.set(mx + LEG_SEP_X * cs, by + HIP_Y * sh + bob * 0.4, mz - LEG_SEP_X * sn);
+    _sMtx.compose(_sPos, _sQuat, _sScl);
+    imLegs.setMatrixAt(i * 2, _sMtx);
+
+    // 右腿（反相摆动）
+    _sEul.set(-swing, yaw, 0, 'YXZ');
+    _sQuat.setFromEuler(_sEul);
+    _sPos.set(mx - LEG_SEP_X * cs, by + HIP_Y * sh + bob * 0.4, mz + LEG_SEP_X * sn);
+    _sMtx.compose(_sPos, _sQuat, _sScl);
+    imLegs.setMatrixAt(i * 2 + 1, _sMtx);
+
+    // 躯干（随步幅轻微扭转与起伏）
+    _sEul.set(0, yaw + Math.sin(st.phase) * 0.05, 0, 'YXZ');
+    _sQuat.setFromEuler(_sEul);
+    _sPos.set(mx, by + TORSO_Y * sh + bob, mz);
+    _sMtx.compose(_sPos, _sQuat, _sScl);
+    imTorso.setMatrixAt(i, _sMtx);
+
+    // 头部与头发
+    _sEul.set(0, yaw, 0, 'YXZ');
+    _sQuat.setFromEuler(_sEul);
+    _sPos.set(mx, by + HEAD_Y * sh + bob, mz);
+    _sMtx.compose(_sPos, _sQuat, _sScl);
+    imHead.setMatrixAt(i, _sMtx);
+
+    _sPos.set(mx, by + HAIR_Y * sh + bob, mz);
+    _sMtx.compose(_sPos, _sQuat, _sScl);
+    imHair.setMatrixAt(i, _sMtx);
+  }
+
+  function refreshAllImmediate(){
+    for(let i = 0; i < activeCount; i++){
+      writeStudentMatrices(i, students[i]);
+    }
+    imLegs.instanceMatrix.needsUpdate  = true;
+    imTorso.instanceMatrix.needsUpdate = true;
+    imHead.instanceMatrix.needsUpdate  = true;
+    imHair.instanceMatrix.needsUpdate  = true;
+  }
+
+  /* ---- 3. 每帧更新（按距离分级降频：近景每帧 / 中景 3 帧 / 远景 8 帧 / 极远 24 帧） ---- */
+  const DIST_NEAR_SQ = 95 * 95;
+  const DIST_MID_SQ  = 210 * 210;
+  const DIST_FAR_SQ  = 420 * 420;
+
+  function update(t, dt){
+    if(activeCount <= 0) return;
+    const camX = camera.position.x, camZ = camera.position.z;
+    const fIdx = PERF_STATE.frameIdx;
+    let anyDirty = false;
+
+    for(let i = 0; i < activeCount; i++){
+      const st = students[i];
+      st.accumDt += dt;
+
+      const dx = st.mx * S_XZ - camX;
+      const dz = st.mz * S_XZ - camZ;
+      const dSq = dx * dx + dz * dz;
+
+      if(dSq > DIST_FAR_SQ){
+        if((i % 24) !== (fIdx % 24)) continue;
+      } else if(dSq > DIST_MID_SQ){
+        if((i & 7) !== (fIdx & 7)) continue;
+      } else if(dSq > DIST_NEAR_SQ){
+        if((i % 3) !== (fIdx % 3)) continue;
+      }
+
+      const stepDt = st.accumDt;
+      st.accumDt = 0;
+
+      // 沿安全路段往返行走
+      const du = (st.speedM * stepDt) / st.route.totalLen;
+      st.u += st.dir * du;
+      if(st.u >= st.uMax){
+        st.u = st.uMax - Math.min(st.u - st.uMax, Math.max(0, st.uMax - st.uMin));
+        st.dir = -1;
+      } else if(st.u <= st.uMin){
+        st.u = st.uMin + Math.min(st.uMin - st.u, Math.max(0, st.uMax - st.uMin));
+        st.dir = 1;
+      }
+
+      sampleRouteAt(st.route, st.u, st.laneOff, _sOut);
+      st.mx = _sOut.mx;
+      st.mz = _sOut.mz;
+      st.baseY = Math.max(0.09, getGroundY(st.mx, st.mz));
+      st.phase += st.speedW * 4.2 * stepDt;
+
+      // 平滑转向目标行进方向
+      const wantYaw = Math.atan2(_sOut.ux * st.dir, _sOut.uz * st.dir);
+      let dAng = wantYaw - st.yaw;
+      while(dAng >  Math.PI) dAng -= Math.PI * 2;
+      while(dAng < -Math.PI) dAng += Math.PI * 2;
+      st.yaw += dAng * Math.min(1, stepDt * 9.0);
+
+      writeStudentMatrices(i, st);
+      anyDirty = true;
+    }
+
+    if(anyDirty){
+      imLegs.instanceMatrix.needsUpdate  = true;
+      imTorso.instanceMatrix.needsUpdate = true;
+      imHead.instanceMatrix.needsUpdate  = true;
+      imHair.instanceMatrix.needsUpdate  = true;
+    }
+  }
+
+  function setQualityTier(tierKey){
+    const P = PERF_PRESETS[tierKey] || PERF_PRESETS.medium;
+    activeCount = clamp(P.studentNpcCount || 60, 0, students.length);
+    imLegs.count  = activeCount * 2;
+    imTorso.count = activeCount;
+    imHead.count  = activeCount;
+    imHair.count  = activeCount;
+    refreshAllImmediate();
+  }
+
+  // 初始化全部实例矩阵
+  refreshAllImmediate();
+
+  return {
+    update: update,
+    setQualityTier: setQualityTier
+  };
+  } catch(err){
+    console.warn('[CampusHD] 校园漫步学生NPC系统初始化失败，已降级跳过:', err);
+    return {
+      update: function(){},
+      setQualityTier: function(){}
+    };
+  }
+})();
+
+/* ============================================================
    PERF-PASS: 三档画质切换器（流畅 / 均衡[默认] / 极致）+ 左上角实时 FPS/帧时间 + 自动降档监控
    ============================================================ */
 const PERF_CONTROLLER = (function initPerfController(){
@@ -18150,6 +18557,7 @@ const PERF_CONTROLLER = (function initPerfController(){
     if(typeof applyTreeQualityTier === 'function') applyTreeQualityTier(P.key);
     if(SNOW_PARTICLES && SNOW_PARTICLES.setTier) SNOW_PARTICLES.setTier(P.key);
     if(CANTEEN_SYSTEM && CANTEEN_SYSTEM.setQualityTier) CANTEEN_SYSTEM.setQualityTier(P.key);
+    if(STUDENT_NPC_SYSTEM && STUDENT_NPC_SYSTEM.setQualityTier) STUDENT_NPC_SYSTEM.setQualityTier(P.key);
     PERF_STATE.lodDirty = true;
     updatePerfLOD(camera.position, true);
 
@@ -18420,6 +18828,7 @@ function tick(){
   updateCampusLife(t, dt);
   if(CANTEEN_SYSTEM && CANTEEN_SYSTEM.update) CANTEEN_SYSTEM.update(t, dt);
   if(BIKE_SYSTEM && BIKE_SYSTEM.update) BIKE_SYSTEM.update(dt);
+  if(STUDENT_NPC_SYSTEM && STUDENT_NPC_SYSTEM.update) STUDENT_NPC_SYSTEM.update(t, dt);
 
   // PERF-PASS: 喷泉远距离时降频至每 3 帧更新
   const fDistX = camera.position.x - 40, fDistZ = camera.position.z + 360;
