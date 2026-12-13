@@ -103,6 +103,87 @@
     box-shadow:0 4px 16px rgba(0,0,0,.35);pointer-events:none;opacity:0;
     transition:opacity .28s ease,transform .28s ease;}
   #perfToast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+  /* ---------- 食堂打饭玩法 HUD / 交互提示 / 点餐弹窗 ---------- */
+  #lifeHud{position:fixed;top:102px;left:16px;z-index:9;display:none;flex-direction:column;gap:5px;
+    padding:7px 11px;border-radius:12px;background:rgba(12,22,34,.72);
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    border:1px solid rgba(255,255,255,.18);color:#eef5fb;font-size:12px;
+    box-shadow:0 3px 12px rgba(0,0,0,.28);min-width:196px;pointer-events:auto;}
+  #lifeHud.show{display:flex;}
+  #lifeHudRow{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+  .life-coin{display:flex;align-items:center;gap:4px;font-weight:700;color:#ffd86b;white-space:nowrap;}
+  .life-hunger-wrap{display:flex;align-items:center;gap:6px;flex:1;min-width:110px;}
+  .life-hunger-label{font-size:11px;color:rgba(238,245,251,.88);white-space:nowrap;}
+  .life-bar{flex:1;height:8px;border-radius:6px;background:rgba(255,255,255,.16);overflow:hidden;min-width:64px;}
+  .life-bar-fill{height:100%;width:82%;border-radius:6px;background:linear-gradient(90deg,#5ad67a,#9cf07c);
+    transition:width .25s ease,background .25s ease;}
+  .life-bar-fill.warn{background:linear-gradient(90deg,#ff6a4d,#ffb347);}
+  .life-hunger-num{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;
+    min-width:26px;text-align:right;color:#dff7e6;}
+  #hungryWarn{display:none;padding:4px 8px;border-radius:8px;background:rgba(218,68,46,.88);
+    border:1px solid rgba(255,204,128,.65);color:#fff8e8;font-size:11.5px;font-weight:600;
+    letter-spacing:.4px;text-align:center;animation:hungryPulse 1.6s ease-in-out infinite;}
+  #hungryWarn.show{display:block;}
+  @keyframes hungryPulse{0%,100%{opacity:1;}50%{opacity:.72;}}
+
+  #canteenHint{position:fixed;bottom:64px;left:50%;transform:translateX(-50%);z-index:8;display:none;
+    padding:9px 22px;border-radius:20px;border:1px solid rgba(246,217,126,.78);cursor:pointer;
+    background:rgba(18,34,50,.88);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    color:#fff6dc;font-size:14px;font-weight:700;letter-spacing:1px;
+    box-shadow:0 4px 18px rgba(0,0,0,.38);transition:transform .15s,background .15s;}
+  #canteenHint:hover{background:rgba(28,50,72,.94);transform:translateX(-50%) scale(1.03);}
+  #canteenHint .key-badge{display:inline-block;padding:1px 7px;margin:0 4px;border-radius:6px;
+    background:#e2b548;color:#142838;font-weight:800;font-size:13px;}
+
+  #canteenModal{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;
+    background:rgba(8,14,24,.56);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:16px;}
+  #canteenModal.show{display:flex;}
+  #canteenPanel{width:680px;max-width:95vw;max-height:86vh;display:flex;flex-direction:column;
+    border-radius:16px;background:rgba(16,28,42,.95);border:1px solid rgba(242,196,86,.42);
+    box-shadow:0 16px 48px rgba(0,0,0,.55);color:#f2f6fa;overflow:hidden;}
+  #canteenHead{display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:14px 18px;background:linear-gradient(90deg,rgba(168,42,30,.85),rgba(28,52,78,.9));
+    border-bottom:1px solid rgba(255,255,255,.14);}
+  #canteenHeadTitle{margin:0;font-size:18px;letter-spacing:1.5px;color:#fff6dc;}
+  #canteenHeadSub{font-size:11.5px;color:rgba(255,244,218,.84);margin-top:2px;}
+  #canteenStats{display:flex;align-items:center;gap:14px;font-size:13px;margin-left:auto;}
+  .canteen-stat-pill{padding:4px 10px;border-radius:10px;background:rgba(10,18,28,.55);
+    border:1px solid rgba(255,255,255,.16);white-space:nowrap;}
+  .canteen-stat-pill b{color:#ffd86b;}
+  #canteenClose{width:32px;height:32px;border:1px solid rgba(255,255,255,.28);border-radius:50%;
+    background:rgba(0,0,0,.35);color:#fff;font-size:16px;cursor:pointer;line-height:30px;flex-shrink:0;}
+  #canteenClose:hover{background:rgba(226,181,72,.9);color:#142838;}
+  #canteenTabs{display:flex;gap:8px;padding:12px 18px 8px;flex-wrap:wrap;
+    border-bottom:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.03);}
+  #canteenTabs button{padding:7px 14px;border:1px solid rgba(255,255,255,.22);border-radius:12px;
+    background:rgba(255,255,255,.08);color:#e4eef7;font-size:13px;cursor:pointer;transition:all .15s;}
+  #canteenTabs button:hover{background:rgba(255,255,255,.18);}
+  #canteenTabs button.active{background:#e2b548;color:#142838;border-color:#f6d97e;font-weight:700;}
+  #canteenMenu{padding:14px 18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;
+    overflow-y:auto;}
+  @media (max-width:560px){#canteenMenu{grid-template-columns:1fr;}}
+  .dish-card{display:flex;flex-direction:column;justify-content:space-between;gap:8px;
+    padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.07);
+    border:1px solid rgba(255,255,255,.14);transition:transform .15s,border-color .15s,background .15s;}
+  .dish-card:hover{border-color:rgba(242,196,86,.55);background:rgba(255,255,255,.11);}
+  .dish-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;}
+  .dish-name{font-size:15px;font-weight:700;color:#fff8e6;}
+  .dish-price{font-size:13px;font-weight:700;color:#ffd86b;white-space:nowrap;}
+  .dish-desc{font-size:12px;color:rgba(226,238,248,.78);line-height:1.45;}
+  .dish-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px;}
+  .dish-hunger{font-size:12px;color:#8ef0a8;font-weight:600;}
+  .dish-buy{padding:6px 14px;border:none;border-radius:10px;cursor:pointer;
+    background:#e2b548;color:#142838;font-size:12.5px;font-weight:700;transition:transform .12s,background .15s;}
+  .dish-buy:hover{background:#f2c962;transform:translateY(-1px);}
+  .dish-buy:active{transform:scale(.96);}
+  .dish-buy.poor{background:rgba(255,255,255,.14);color:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.18);}
+  #canteenFoot{display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:10px 18px 12px;border-top:1px solid rgba(255,255,255,.10);
+    background:rgba(10,18,28,.45);font-size:12px;color:rgba(220,232,244,.82);}
+  #canteenMsg{font-weight:600;min-height:18px;transition:color .2s;}
+  #canteenMsg.ok{color:#8ef0a8;}
+  #canteenMsg.err{color:#ff8474;}
 </style>
 </head>
 <body>
@@ -159,6 +240,41 @@
 </div>
 
 <div id="stick"><div id="stickNub"></div></div>
+
+<!-- 食堂打饭玩法：左上角校园币/饱食度 HUD + 交互提示 + 点餐弹窗 -->
+<div id="lifeHud" title="校园生活状态：校园币与饱食度">
+  <div id="lifeHudRow">
+    <span class="life-coin">🪙 <span id="hudCoins">100</span> 币</span>
+    <div class="life-hunger-wrap">
+      <span class="life-hunger-label">🍚 饱食</span>
+      <div class="life-bar"><div id="hudHungerFill" class="life-bar-fill"></div></div>
+      <span id="hudHungerVal" class="life-hunger-num">82</span>
+    </div>
+  </div>
+  <div id="hungryWarn">饿了，去食堂打饭吧</div>
+</div>
+<button id="canteenHint" type="button">按 <span class="key-badge">E</span> 打饭</button>
+<div id="canteenModal" role="dialog" aria-modal="true" aria-label="食堂打饭窗口">
+  <div id="canteenPanel">
+    <div id="canteenHead">
+      <div>
+        <h3 id="canteenHeadTitle">南宁学院 · 第一食堂</h3>
+        <div id="canteenHeadSub">选择窗口点餐，恢复饱食度</div>
+      </div>
+      <div id="canteenStats">
+        <span class="canteen-stat-pill">校园币 <b id="canteenCoins">100</b></span>
+        <span class="canteen-stat-pill">饱食度 <b id="canteenHunger">82</b>/100</span>
+      </div>
+      <button id="canteenClose" type="button" title="关闭 (ESC)">✕</button>
+    </div>
+    <div id="canteenTabs" role="tablist"></div>
+    <div id="canteenMenu"></div>
+    <div id="canteenFoot">
+      <span id="canteenMsg">欢迎光临！点击菜品即可打饭</span>
+      <span>按 ESC 或点 ✕ 退出打饭</span>
+    </div>
+  </div>
+</div>
 
 <script src="lib/three.min.js"></script>
 <script src="lib/lowpoly_tree_data.js"></script>
@@ -4142,7 +4258,8 @@ const PERF_PRESETS = {
     birdStep: 3,
     lodMul: 0.55,
     treeShadow: 'none',
-    snowCount: 1200
+    snowCount: 1200,
+    canteenNpcCount: 3
   },
   medium: {
     key: 'medium', label: '均衡',
@@ -4160,7 +4277,8 @@ const PERF_PRESETS = {
     birdStep: 2,
     lodMul: 1.0,
     treeShadow: 'both',
-    snowCount: 3000
+    snowCount: 3000,
+    canteenNpcCount: 5
   },
   high: {
     key: 'high', label: '极致',
@@ -4178,7 +4296,8 @@ const PERF_PRESETS = {
     birdStep: 1,
     lodMul: 1.85,
     treeShadow: 'both',
-    snowCount: 6000
+    snowCount: 6000,
+    canteenNpcCount: 7
   }
 };
 const PERF_TREE_INSTANCES = [];
@@ -15974,6 +16093,7 @@ const SENS_LEVELS = [{name:'低', v:0.0014}, {name:'中', v:0.0022}, {name:'高'
 let sensIdx = 1;
 const keys = {};
 let cardOpen = false;
+let canteenOpen = false;
 
 const canvas = renderer.domElement;
 const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints>0;
@@ -15989,7 +16109,7 @@ const btnSens = document.getElementById('btnSens');
 const btnResetFov = document.getElementById('btnResetFov');
 
 function lockPointer(){
-  if(isTouch || mode !== 'walk' || cardOpen) return;
+  if(isTouch || mode !== 'walk' || cardOpen || canteenOpen) return;
   if(document.pointerLockElement === canvas) return;
   try{
     const req = canvas.requestPointerLock && canvas.requestPointerLock();
@@ -16019,7 +16139,7 @@ function updateHelpBar(){
   btnLock.textContent = pointerLocked ? '🎯 FPS 锁定中 (ESC退出)' : '🎯 点击画面锁视角';
   btnLock.classList.toggle('active', pointerLocked);
   btnSens.textContent = '⚡ 灵敏度: ' + SENS_LEVELS[sensIdx].name;
-  crossEl.style.display = (pointerLocked && mode === 'walk' && !cardOpen) ? 'block' : 'none';
+  crossEl.style.display = (pointerLocked && mode === 'walk' && !cardOpen && !canteenOpen) ? 'block' : 'none';
   helpEl.textContent = pointerLocked
     ? (flyMode
       ? '移动鼠标 360° 自由转视角 · WASD 飞行 · Space/Q 上升 · C/E 下降 · Shift 加速 · 滚轮缩放 · ESC 释放鼠标'
@@ -16066,6 +16186,13 @@ document.addEventListener('pointerlockerror', ()=>{
 });
 
 addEventListener('keydown', e=>{
+  if(canteenOpen){
+    if(e.code==='Escape'){
+      e.preventDefault();
+      if(typeof CANTEEN_SYSTEM !== 'undefined') CANTEEN_SYSTEM.close();
+    }
+    return;
+  }
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code) && mode==='walk'){
     e.preventDefault();
   }
@@ -16074,6 +16201,9 @@ addEventListener('keydown', e=>{
   if(mode==='walk' && !e.repeat){
     if(e.code==='KeyF') setFlyMode(!flyMode);
     if(e.code==='KeyR') resetFov();
+    if(!flyMode && e.code==='KeyE' && !cardOpen && typeof CANTEEN_SYSTEM !== 'undefined' && CANTEEN_SYSTEM.tryOpen()){
+      return;
+    }
     if(e.code==='KeyV' || (!flyMode && e.code==='KeyE')) tryOpenNearest();
   }
 });
@@ -16087,6 +16217,7 @@ addEventListener('blur', ()=>{
 let dragging = false, dragBtn = 0, dragMoved = 0, lastMx = 0, lastMy = 0;
 canvas.addEventListener('contextmenu', e=> e.preventDefault());
 canvas.addEventListener('mousedown', function(e){
+  if(canteenOpen) return;
   if(e.button !== 0 && e.button !== 2) return;
   if(mode === 'walk' && pointerLocked){
     if(e.button === 0){
@@ -16102,6 +16233,7 @@ canvas.addEventListener('mousedown', function(e){
   canvas.classList.add('dragging');
 });
 addEventListener('mousemove', function(e){
+  if(canteenOpen) return;
   // 1. 纯 FPS 锁鼠标模式：直接跟手、零延迟、正向转动（右移=向右看，上移=抬头看）
   if(pointerLocked && mode === 'walk'){
     const mx = e.movementX || 0, my = e.movementY || 0;
@@ -16139,7 +16271,7 @@ addEventListener('mouseup', function(e){
   }
 });
 canvas.addEventListener('wheel', function(e){
-  if(mode !== 'walk') return;
+  if(mode !== 'walk' || canteenOpen) return;
   e.preventDefault();
   target.fov = clamp(target.fov + (e.deltaY > 0 ? 4.2 : -4.2), 26, 78);
 }, {passive:false});
@@ -16150,7 +16282,7 @@ if(isTouch){ stick.style.display='block'; }
 let stickId=null, stickC={x:0,y:0}, stickV={x:0,y:0};
 let lookId=null, lookLast={x:0,y:0}, touchMoved=0;
 addEventListener('touchstart', function(e){
-  if(cardOpen) return;
+  if(cardOpen || canteenOpen) return;
   for(const t of e.changedTouches){
     if(mode==='intro'){ enterCampus(); return; }
     if(t.clientX < innerWidth*0.42 && stickId===null){
@@ -16185,7 +16317,7 @@ addEventListener('touchend', function(e){
     if(t.identifier===stickId){ stickId=null; stickV={x:0,y:0}; }
     if(t.identifier===lookId){
       lookId=null;
-      if(mode==='walk' && !cardOpen && touchMoved < 10) pickAt(
+      if(mode==='walk' && !cardOpen && !canteenOpen && touchMoved < 10) pickAt(
         (t.clientX/innerWidth)*2-1, -(t.clientY/innerHeight)*2+1, true);
     }
   }
@@ -16249,6 +16381,7 @@ VIEWPOINTS.forEach(function(v){
   b.textContent = v.name;
   b.addEventListener('click', function(ev){
     ev.stopPropagation();
+    if(canteenOpen) return;
     if(v.intro){ enterIntro(); return; }
     if(mode==='intro') enterCampus(v);
     else teleportTo(v);
@@ -16260,6 +16393,7 @@ function enterCampus(v){
   mode='walk';
   document.getElementById('intro').classList.add('hide');
   toolbarEl.classList.add('show');
+  if(typeof CANTEEN_SYSTEM !== 'undefined') CANTEEN_SYSTEM.setHudVisible(true);
   teleportTo(v || VIEWPOINTS[0]);
 }
 function enterIntro(){
@@ -16269,6 +16403,10 @@ function enterIntro(){
   toolbarEl.classList.remove('show');
   crossEl.style.display='none';
   hintEl.style.display='none';
+  if(typeof CANTEEN_SYSTEM !== 'undefined'){
+    CANTEEN_SYSTEM.close();
+    CANTEEN_SYSTEM.setHudVisible(false);
+  }
   markShadowDirty(); markReflDirty(); PERF_STATE.lodDirty = true; /* PERF-PASS */
   closeCard();
 }
@@ -16840,6 +16978,543 @@ const DP2_RENDER_PIPELINE = (function initDetailPass2RenderPipeline(){
 })();
 
 /* ============================================================
+   玩法系统：食堂打饭（交互触发 + 4窗口点餐界面 + 校园币/饱食度数值 + 低模排队NPC与飘字反馈）
+   ============================================================ */
+const CANTEEN_SYSTEM = (function initCanteenSystem(){
+  /* ---- 1. 从现有建筑数据 B / B_ROT 定位食堂交互点（不新编坐标、不改建筑） ---- */
+  function buildCanteenSpot(key, label, triggerRadiusW){
+    const b = B[key];
+    if(!b) return null;
+    const r = rectPx(b[0], b[1], b[2], b[3]);
+    const cx = (r[0] + r[2]) * 0.5, cz = (r[1] + r[3]) * 0.5;
+    const W = r[2] - r[0], D = r[3] - r[1];
+    const rot = B_ROT[key] || 0;
+    const cs = Math.cos(rot), sn = Math.sin(rot);
+    // 门前打饭/排队区中心（建筑南侧正门外 3.2 模型单位）
+    const lz = D * 0.5 + 3.2;
+    const mx = cx + lz * sn, mz = cz + lz * cs;
+    return {
+      key: key, label: label,
+      cx: cx, cz: cz, W: W, D: D, rot: rot, cs: cs, sn: sn,
+      mx: mx, mz: mz,
+      wx: mx * S_XZ, wz: mz * S_XZ,
+      radiusSq: triggerRadiusW * triggerRadiusW
+    };
+  }
+  const SPOTS = [
+    buildCanteenSpot('canteen1', '第一食堂', 18.0),
+    buildCanteenSpot('canteen2', '第二食堂 · 三丰酒店', 16.0),
+    buildCanteenSpot('canteen3', '第三食堂', 15.0)
+  ].filter(Boolean);
+
+  /* ---- 2. 菜单配置（4 个窗口 × 4 道菜） ---- */
+  const STALLS = [
+    {
+      id: 'guilin', name: '🍜 桂林米粉',
+      dishes: [
+        { name: '招牌卤菜粉', desc: '脆皮锅烧配秘制卤水与酸豆角', price: 8,  hunger: 26 },
+        { name: '原味螺蛳粉', desc: '酸笋腐竹花生，香气扑鼻',       price: 11, hunger: 32 },
+        { name: '南宁老友粉', desc: '酸笋豆豉爆炒，酸辣开胃',       price: 10, hunger: 30 },
+        { name: '三鲜汤粉',   desc: '鲜肉猪肝青菜，清淡暖胃',       price: 9,  hunger: 25 }
+      ]
+    },
+    {
+      id: 'fastfood', name: '🍱 大众快餐',
+      dishes: [
+        { name: '南宁柠檬鸭套餐', desc: '酸香柠檬鸭配两素菜+米饭',   price: 15, hunger: 42 },
+        { name: '梅菜扣肉饭',     desc: '肥而不腻，汤汁拌饭绝配',     price: 14, hunger: 38 },
+        { name: '番茄炒蛋双拼',   desc: '经典两荤一素学生实惠餐',     price: 10, hunger: 30 },
+        { name: '白切鸡饭',       desc: '嫩滑白切鸡配沙姜蘸料',       price: 13, hunger: 36 }
+      ]
+    },
+    {
+      id: 'noodle', name: '🥢 特色粉面',
+      dishes: [
+        { name: '红烧牛肉拉面', desc: '手拉劲道面条配大块牛腩',       price: 14, hunger: 38 },
+        { name: '生榨米粉',     desc: '南宁地道微酸米香，配碎肉紫苏', price: 9,  hunger: 28 },
+        { name: '鲜虾云吞面',   desc: '竹升面配颗颗饱满鲜虾云吞',     price: 12, hunger: 32 },
+        { name: '葱油干捞拌面', desc: '焦香葱油拌面配卤蛋青菜',       price: 8,  hunger: 24 }
+      ]
+    },
+    {
+      id: 'drinks', name: '🧋 奶茶小吃',
+      dishes: [
+        { name: '老盐柠檬茶', desc: '冰爽手打香水柠檬，解腻必备',     price: 6,  hunger: 12 },
+        { name: '杨枝甘露',   desc: '芒果西柚西米露，清甜顺滑',       price: 9,  hunger: 18 },
+        { name: '铁板烤冷面', desc: '加蛋加肠刷秘制甜辣酱',           price: 8,  hunger: 22 },
+        { name: '脆皮炸鸡柳', desc: '现炸金黄外酥里嫩，撒孜然粉',     price: 7,  hunger: 16 }
+      ]
+    }
+  ];
+
+  /* ---- 3. 数值状态（纯内存：初始校园币 100，饱食度 82，每分钟降 1.5 点） ---- */
+  const state = {
+    coins: 100,
+    hunger: 82,
+    activeStallIdx: 0,
+    nearSpot: null,
+    openSpot: null,
+    lastHudCoins: -1,
+    lastHudHunger: -1,
+    lastHungryWarn: false
+  };
+  const HUNGER_DECAY_PER_SEC = 1.5 / 60; // 每分钟缓慢下降 1.5 点
+
+  /* ---- 4. DOM 引用与渲染 ---- */
+  const lifeHudEl     = document.getElementById('lifeHud');
+  const hudCoinsEl    = document.getElementById('hudCoins');
+  const hudHungerFill = document.getElementById('hudHungerFill');
+  const hudHungerVal  = document.getElementById('hudHungerVal');
+  const hungryWarnEl  = document.getElementById('hungryWarn');
+  const hintBtn       = document.getElementById('canteenHint');
+  const modalEl       = document.getElementById('canteenModal');
+  const panelEl       = document.getElementById('canteenPanel');
+  const headTitleEl   = document.getElementById('canteenHeadTitle');
+  const coinsEl       = document.getElementById('canteenCoins');
+  const hungerEl      = document.getElementById('canteenHunger');
+  const closeBtn      = document.getElementById('canteenClose');
+  const tabsEl        = document.getElementById('canteenTabs');
+  const menuEl        = document.getElementById('canteenMenu');
+  const msgEl         = document.getElementById('canteenMsg');
+
+  let _hintVisible = false;
+  let _hintSpotKey = '';
+
+  function setHudVisible(vis){
+    if(lifeHudEl) lifeHudEl.classList.toggle('show', !!vis);
+    if(!vis && hintBtn && _hintVisible){
+      hintBtn.style.display = 'none';
+      _hintVisible = false;
+    }
+  }
+
+  function syncHud(force){
+    const hInt = Math.round(state.hunger);
+    const isHungry = state.hunger < 30;
+    if(force || state.coins !== state.lastHudCoins){
+      state.lastHudCoins = state.coins;
+      if(hudCoinsEl) hudCoinsEl.textContent = String(state.coins);
+      if(coinsEl) coinsEl.textContent = String(state.coins);
+    }
+    if(force || hInt !== state.lastHudHunger || isHungry !== state.lastHungryWarn){
+      state.lastHudHunger = hInt;
+      state.lastHungryWarn = isHungry;
+      if(hudHungerVal) hudHungerVal.textContent = String(hInt);
+      if(hungerEl) hungerEl.textContent = String(hInt);
+      if(hudHungerFill){
+        hudHungerFill.style.width = clamp(state.hunger, 0, 100).toFixed(1) + '%';
+        hudHungerFill.classList.toggle('warn', isHungry);
+      }
+      if(hungryWarnEl) hungryWarnEl.classList.toggle('show', isHungry);
+    }
+  }
+
+  function setModalMsg(text, kind){
+    if(!msgEl) return;
+    msgEl.textContent = text;
+    msgEl.classList.remove('ok', 'err');
+    if(kind) msgEl.classList.add(kind);
+  }
+
+  function renderTabs(){
+    if(!tabsEl) return;
+    tabsEl.innerHTML = '';
+    STALLS.forEach((st, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = st.name;
+      if(idx === state.activeStallIdx) btn.classList.add('active');
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        state.activeStallIdx = idx;
+        renderTabs();
+        renderMenu();
+      });
+      tabsEl.appendChild(btn);
+    });
+  }
+
+  function renderMenu(){
+    if(!menuEl) return;
+    const stall = STALLS[state.activeStallIdx];
+    menuEl.innerHTML = '';
+    stall.dishes.forEach(dish => {
+      const card = document.createElement('div');
+      card.className = 'dish-card';
+      const canAfford = state.coins >= dish.price;
+      card.innerHTML =
+        '<div class="dish-top">' +
+          '<span class="dish-name">' + dish.name + '</span>' +
+          '<span class="dish-price">🪙 ' + dish.price + ' 币</span>' +
+        '</div>' +
+        '<div class="dish-desc">' + dish.desc + '</div>' +
+        '<div class="dish-foot">' +
+          '<span class="dish-hunger">🍚 +' + dish.hunger + ' 饱食度</span>' +
+          '<button type="button" class="dish-buy' + (canAfford ? '' : ' poor') + '">' +
+            (canAfford ? '立即打饭' : '余额不足') +
+          '</button>' +
+        '</div>';
+      const buyBtn = card.querySelector('.dish-buy');
+      buyBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        buyDish(dish);
+      });
+      menuEl.appendChild(card);
+    });
+  }
+
+  function buyDish(dish){
+    if(state.coins < dish.price){
+      setModalMsg('校园币不足（需要 ' + dish.price + ' 币，当前仅剩 ' + state.coins + ' 币），无法购买！', 'err');
+      return;
+    }
+    const prevH = state.hunger;
+    state.coins -= dish.price;
+    state.hunger = Math.min(100, state.hunger + dish.hunger);
+    const gained = Math.round(state.hunger - prevH);
+    syncHud(true);
+    renderMenu();
+    if(gained > 0){
+      setModalMsg('打饭成功！「' + dish.name + '」已到手，饱食度 +' + gained + '（余额 ' + state.coins + ' 币）', 'ok');
+    } else {
+      setModalMsg('打饭成功！「' + dish.name + '」真香，饱食度已满（余额 ' + state.coins + ' 币）', 'ok');
+    }
+    // 触发 3D 氛围反馈：NPC 队伍向前移一位 + 食堂窗口上方飘字
+    advanceQueue();
+    spawnFloatText(state.openSpot || SPOTS[0], '+' + (gained > 0 ? gained : dish.hunger) + ' 饱食度 · ' + dish.name);
+  }
+
+  function open(spot){
+    const targetSpot = spot || state.nearSpot;
+    if(!targetSpot || canteenOpen) return false;
+    canteenOpen = true;
+    state.openSpot = targetSpot;
+    unlockPointer();
+    closeCard();
+    for(const k in keys) keys[k] = false;
+    vel.x = vel.y = vel.z = 0;
+    dragging = false;
+    canvas.classList.remove('dragging');
+    if(headTitleEl) headTitleEl.textContent = '南宁学院 · ' + targetSpot.label;
+    setModalMsg('欢迎来到' + targetSpot.label + '！点击菜品即可打饭', '');
+    syncHud(true);
+    renderTabs();
+    renderMenu();
+    if(modalEl) modalEl.classList.add('show');
+    if(hintBtn){ hintBtn.style.display = 'none'; _hintVisible = false; }
+    if(hintEl){ hintEl.style.display = 'none'; _lastHintVis = false; }
+    updateHelpBar();
+    return true;
+  }
+
+  function close(){
+    if(!canteenOpen) return;
+    canteenOpen = false;
+    state.openSpot = null;
+    if(modalEl) modalEl.classList.remove('show');
+    for(const k in keys) keys[k] = false;
+    updateHelpBar();
+  }
+
+  function tryOpen(){
+    if(state.nearSpot && !canteenOpen) return open(state.nearSpot);
+    return false;
+  }
+
+  // 阻止 UI 事件冒泡到 3D 画布
+  [lifeHudEl, hintBtn, modalEl, panelEl].forEach(el => {
+    if(!el) return;
+    ['mousedown', 'mouseup', 'touchstart', 'wheel'].forEach(ev => {
+      el.addEventListener(ev, e => e.stopPropagation());
+    });
+  });
+  if(hintBtn){
+    hintBtn.addEventListener('click', e => { e.stopPropagation(); tryOpen(); });
+  }
+  if(closeBtn){
+    closeBtn.addEventListener('click', e => { e.stopPropagation(); close(); });
+  }
+  if(modalEl){
+    modalEl.addEventListener('click', e => {
+      e.stopPropagation();
+      if(e.target === modalEl) close();
+    });
+  }
+
+  /* ---- 5. 3D 氛围反馈：第一食堂门口低模排队学生 NPC（InstancedMesh 合批，按画质档缩放 3/5/7 人） ---- */
+  const MAX_NPCS = 7;
+  const NPC_SLOTS = [
+    // 左队列（避开 lx=0 中央入口与 lx=-7.5 遮阳伞，站于台阶外缘平地）
+    { lx: -3.8, lzOff: 2.7 },
+    { lx: -3.8, lzOff: 4.1 },
+    { lx: -3.8, lzOff: 5.5 },
+    { lx: -3.8, lzOff: 6.9 },
+    // 右队列（避开 lx=0 与 lx=+7.5 遮阳伞）
+    { lx:  3.8, lzOff: 2.7 },
+    { lx:  3.8, lzOff: 4.1 },
+    { lx:  3.8, lzOff: 5.5 }
+  ];
+  const SHIRT_COLORS = [0x3b82d6, 0xe87a38, 0xf2f0e6, 0x3ea872, 0xc84654, 0x8668c4, 0xe8c248];
+  const npcGroup = new THREE.Group();
+  npcGroup.name = '食堂排队学生NPC';
+  npcGroup.userData.noMerge = true;
+
+  const c1 = SPOTS[0];
+  let imLegs = null, imTorso = null, imHead = null, imHair = null;
+  const npcStates = [];
+  let activeNpcCount = PERF_STATE.preset.canteenNpcCount || 5;
+  let queueStepOffset = 0;
+
+  if(c1){
+    // 换算 1:1 真人比例到 worldRoot 模型空间（S_XZ=1.50, S_Y=1.32）
+    const sx = 1 / S_XZ, sy = 1 / S_Y;
+    const legGeo   = new THREE.BoxGeometry(0.32 * sx, 0.74 * sy, 0.22 * sx);
+    const torsoGeo = new THREE.BoxGeometry(0.46 * sx, 0.62 * sy, 0.26 * sx);
+    const headGeo  = new THREE.SphereGeometry(0.16 * sx, 8, 6);
+    const hairGeo  = new THREE.SphereGeometry(0.168 * sx, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.58);
+
+    const matLegs  = new THREE.MeshLambertMaterial({ color: 0x2c3848 });
+    const matTorso = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const matHead  = new THREE.MeshLambertMaterial({ color: 0xf1cab0 });
+    const matHair  = new THREE.MeshLambertMaterial({ color: 0x24201e });
+
+    imLegs  = new THREE.InstancedMesh(legGeo,   matLegs,  MAX_NPCS);
+    imTorso = new THREE.InstancedMesh(torsoGeo, matTorso, MAX_NPCS);
+    imHead  = new THREE.InstancedMesh(headGeo,  matHead,  MAX_NPCS);
+    imHair  = new THREE.InstancedMesh(hairGeo,  matHair,  MAX_NPCS);
+
+    const colTmp = new THREE.Color();
+    for(let i = 0; i < MAX_NPCS; i++){
+      colTmp.setHex(SHIRT_COLORS[i % SHIRT_COLORS.length]);
+      imTorso.setColorAt(i, colTmp);
+      const sl = NPC_SLOTS[i];
+      npcStates.push({
+        curLx: sl.lx,
+        curLz: c1.D * 0.5 + sl.lzOff,
+        phase: i * 1.17 + 0.4,
+        slotIdx: i
+      });
+    }
+    if(imTorso.instanceColor) imTorso.instanceColor.needsUpdate = true;
+    [imLegs, imTorso, imHead, imHair].forEach(im => {
+      im.castShadow = false;
+      im.receiveShadow = true;
+      im.frustumCulled = false;
+      im.count = activeNpcCount;
+      npcGroup.add(im);
+    });
+    worldRoot.add(npcGroup);
+  }
+
+  function advanceQueue(){
+    if(!c1 || activeNpcCount <= 1) return;
+    queueStepOffset = (queueStepOffset + 1) % activeNpcCount;
+    for(let i = 0; i < MAX_NPCS; i++){
+      npcStates[i].slotIdx = (i + queueStepOffset) % Math.max(1, activeNpcCount);
+    }
+  }
+
+  function setQualityTier(tierKey){
+    const P = PERF_PRESETS[tierKey] || PERF_PRESETS.medium;
+    activeNpcCount = clamp(P.canteenNpcCount || 5, 1, MAX_NPCS);
+    queueStepOffset = 0;
+    for(let i = 0; i < MAX_NPCS; i++){
+      npcStates[i].slotIdx = i;
+    }
+    if(imLegs){
+      imLegs.count = activeNpcCount;
+      imTorso.count = activeNpcCount;
+      imHead.count = activeNpcCount;
+      imHair.count = activeNpcCount;
+      updateNpcs(clock ? clock.elapsedTime : 0, 0, true);
+    }
+  }
+
+  const _nMtx = new THREE.Matrix4();
+  const _nPos = new THREE.Vector3();
+  const _nQuat = new THREE.Quaternion();
+  const _nEul = new THREE.Euler();
+  const _nScl = new THREE.Vector3(1, 1, 1);
+
+  function updateNpcs(t, dt, force){
+    if(!c1 || !imLegs) return;
+    // 远距离跳过更新省 CPU（>140m 外不更新矩阵）
+    if(!force){
+      const dx = camera.position.x - c1.wx, dz = camera.position.z - c1.wz;
+      if(dx * dx + dz * dz > 140 * 140) return;
+    }
+    const lerpK = force ? 1.0 : (1 - Math.exp(-5.5 * dt));
+    const sy = 1 / S_Y;
+    const faceYaw = c1.rot + Math.PI; // 面朝食堂窗口（-Z 方向）
+    for(let i = 0; i < activeNpcCount; i++){
+      const st = npcStates[i];
+      const targetSlot = NPC_SLOTS[st.slotIdx % activeNpcCount];
+      const tgtLx = targetSlot.lx;
+      const tgtLz = c1.D * 0.5 + targetSlot.lzOff;
+      st.curLx += (tgtLx - st.curLx) * lerpK;
+      st.curLz += (tgtLz - st.curLz) * lerpK;
+
+      const swayX = Math.sin(t * 1.9 + st.phase) * 0.04;
+      const bobY  = Math.abs(Math.sin(t * 2.4 + st.phase)) * 0.025 * sy;
+      const lx = st.curLx + swayX;
+      const lz = st.curLz;
+      const mx = c1.cx + lx * c1.cs + lz * c1.sn;
+      const mz = c1.cz - lx * c1.sn + lz * c1.cs;
+      const yaw = faceYaw + Math.sin(t * 1.3 + st.phase) * 0.08;
+
+      _nEul.set(0, yaw, 0, 'YXZ');
+      _nQuat.setFromEuler(_nEul);
+
+      _nPos.set(mx, 0.37 * sy, mz);
+      _nMtx.compose(_nPos, _nQuat, _nScl);
+      imLegs.setMatrixAt(i, _nMtx);
+
+      _nPos.set(mx, 1.04 * sy + bobY, mz);
+      _nMtx.compose(_nPos, _nQuat, _nScl);
+      imTorso.setMatrixAt(i, _nMtx);
+
+      _nPos.set(mx, 1.50 * sy + bobY, mz);
+      _nMtx.compose(_nPos, _nQuat, _nScl);
+      imHead.setMatrixAt(i, _nMtx);
+
+      _nPos.set(mx, 1.54 * sy + bobY, mz);
+      _nMtx.compose(_nPos, _nQuat, _nScl);
+      imHair.setMatrixAt(i, _nMtx);
+    }
+    imLegs.instanceMatrix.needsUpdate = true;
+    imTorso.instanceMatrix.needsUpdate = true;
+    imHead.instanceMatrix.needsUpdate = true;
+    imHair.instanceMatrix.needsUpdate = true;
+  }
+
+  /* ---- 6. 3D 食堂窗口上方飘字反馈（单 Sprite 复用，零 GC） ---- */
+  const floatCanvas = document.createElement('canvas');
+  floatCanvas.width = 512; floatCanvas.height = 128;
+  const floatCtx = floatCanvas.getContext('2d');
+  const floatTex = new THREE.CanvasTexture(floatCanvas);
+  const floatMat = new THREE.SpriteMaterial({
+    map: floatTex, transparent: true, opacity: 0, depthTest: false, depthWrite: false
+  });
+  const floatSprite = new THREE.Sprite(floatMat);
+  floatSprite.scale.set(7.2, 1.8, 1);
+  floatSprite.visible = false;
+  floatSprite.renderOrder = 20;
+  worldRoot.add(floatSprite);
+
+  const floatState = { active: false, age: 0, dur: 2.3, baseX: 0, baseY: 6.2, baseZ: 0 };
+
+  function spawnFloatText(spot, text){
+    if(!spot) return;
+    const c = floatCtx, w = floatCanvas.width, h = floatCanvas.height;
+    c.clearRect(0, 0, w, h);
+    c.fillStyle = 'rgba(16, 30, 46, 0.86)';
+    c.strokeStyle = '#f2c85b';
+    c.lineWidth = 5;
+    c.beginPath();
+    c.moveTo(28, 16); c.lineTo(w - 28, 16); c.quadraticCurveTo(w - 12, 16, w - 12, 32);
+    c.lineTo(w - 12, h - 32); c.quadraticCurveTo(w - 12, h - 16, w - 28, h - 16);
+    c.lineTo(28, h - 16); c.quadraticCurveTo(12, h - 16, 12, h - 32);
+    c.lineTo(12, 32); c.quadraticCurveTo(12, 16, 28, 16);
+    c.closePath();
+    c.fill(); c.stroke();
+    c.fillStyle = '#9cf5a8';
+    c.font = '800 34px "PingFang SC","Microsoft YaHei",sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('🍚 ' + text, w * 0.5, h * 0.52);
+    floatTex.needsUpdate = true;
+
+    floatState.active = true;
+    floatState.age = 0;
+    floatState.baseX = spot.mx;
+    floatState.baseY = 6.2;
+    floatState.baseZ = spot.mz;
+    floatSprite.position.set(spot.mx, 6.2, spot.mz);
+    floatMat.opacity = 1.0;
+    floatSprite.visible = true;
+  }
+
+  /* ---- 7. 每帧更新 ---- */
+  function update(t, dt){
+    // 饱食度缓慢下降（仅在校园漫游且未打开打饭界面时）
+    if(mode === 'walk' && !canteenOpen){
+      state.hunger = Math.max(0, state.hunger - HUNGER_DECAY_PER_SEC * dt);
+      syncHud(false);
+    }
+
+    // 检测玩家是否接近任意食堂交互区（每 4 帧检测一次）
+    if(mode === 'walk' && !canteenOpen && !cardOpen && !flyMode){
+      if((PERF_STATE.frameIdx & 3) === 0){
+        let found = null, bestSq = 1e12;
+        for(let i = 0; i < SPOTS.length; i++){
+          const sp = SPOTS[i];
+          const dx = player.x - sp.wx, dz = player.z - sp.wz;
+          const dSq = dx * dx + dz * dz;
+          if(dSq <= sp.radiusSq && dSq < bestSq){
+            bestSq = dSq; found = sp;
+          }
+        }
+        state.nearSpot = found;
+        if(found){
+          if(!_hintVisible || _hintSpotKey !== found.key){
+            _hintSpotKey = found.key;
+            _hintVisible = true;
+            if(hintBtn){
+              hintBtn.innerHTML = isTouch
+                ? ('🍚 点按打饭 · ' + found.label)
+                : ('🍚 按 <span class="key-badge">E</span> 打饭 · ' + found.label);
+              hintBtn.style.display = 'block';
+            }
+          }
+        } else if(_hintVisible){
+          _hintVisible = false;
+          _hintSpotKey = '';
+          if(hintBtn) hintBtn.style.display = 'none';
+        }
+      }
+    } else {
+      state.nearSpot = null;
+      if(_hintVisible){
+        _hintVisible = false;
+        _hintSpotKey = '';
+        if(hintBtn) hintBtn.style.display = 'none';
+      }
+    }
+
+    // 更新排队学生 NPC（每 2 帧更新，极低开销）
+    if((PERF_STATE.frameIdx & 1) === 0){
+      updateNpcs(t, dt * 2, false);
+    }
+
+    // 更新窗口上方飘字动画
+    if(floatState.active){
+      floatState.age += dt;
+      const u = floatState.age / floatState.dur;
+      if(u >= 1){
+        floatState.active = false;
+        floatSprite.visible = false;
+      } else {
+        floatSprite.position.set(floatState.baseX, floatState.baseY + u * 2.8, floatState.baseZ);
+        floatMat.opacity = u < 0.7 ? 1.0 : (1.0 - (u - 0.7) / 0.3);
+      }
+    }
+  }
+
+  // 初始化 NPC 位置与 HUD
+  updateNpcs(0, 0, true);
+  syncHud(true);
+
+  return {
+    update: update,
+    tryOpen: tryOpen,
+    open: open,
+    close: close,
+    setHudVisible: setHudVisible,
+    setQualityTier: setQualityTier,
+    isNear: function(){ return !!state.nearSpot; }
+  };
+})();
+
+/* ============================================================
    PERF-PASS: 三档画质切换器（流畅 / 均衡[默认] / 极致）+ 左上角实时 FPS/帧时间 + 自动降档监控
    ============================================================ */
 const PERF_CONTROLLER = (function initPerfController(){
@@ -16885,9 +17560,10 @@ const PERF_CONTROLLER = (function initPerfController(){
     DP2_RENDER_PIPELINE.resize();
     markReflDirty();
 
-    // 4. 立即刷新低模树数量/阴影 + 飘雪粒子档位 + LOD 距离裁剪与草坪淡出距离
+    // 4. 立即刷新低模树数量/阴影 + 飘雪粒子档位 + 食堂排队 NPC 数量 + LOD 距离裁剪与草坪淡出距离
     if(typeof applyTreeQualityTier === 'function') applyTreeQualityTier(P.key);
     SNOW_PARTICLES.setTier(P.key);
+    if(typeof CANTEEN_SYSTEM !== 'undefined') CANTEEN_SYSTEM.setQualityTier(P.key);
     PERF_STATE.lodDirty = true;
     updatePerfLOD(camera.position, true);
 
@@ -17002,7 +17678,7 @@ function tick(){
     if(Math.abs(camera.fov - 62) > 0.1){ camera.fov = 62; projDirty = true; }
   } else {
     /* 1. 键盘 ←/→ 平滑左右转向 */
-    if(!cardOpen){
+    if(!cardOpen && !canteenOpen){
       const turnSp = (keys['ShiftLeft']||keys['ShiftRight']) ? 2.2 : 1.45;
       if(keys['ArrowLeft'])  target.yaw += turnSp * dt;
       if(keys['ArrowRight']) target.yaw -= turnSp * dt;
@@ -17018,7 +17694,7 @@ function tick(){
 
     /* 3. 平滑加减速移动（支持地面漫步 & 自由飞行） */
     let ix = 0, iz = 0, iy = 0;
-    if(!cardOpen){
+    if(!cardOpen && !canteenOpen){
       if(keys['KeyW']||keys['ArrowUp'])    iz += 1;
       if(keys['KeyS']||keys['ArrowDown'])  iz -= 1;
       if(keys['KeyA'])                     ix -= 1;
@@ -17073,21 +17749,25 @@ function tick(){
                         : Math.max(0.42, Math.min(0.75, EYE * 0.55)));
 
     /* 4. 接近地标提示（PERF-PASS: 降频至每 6 帧 + 纯 for 循环 + DOM 状态缓存） */
-    if(!cardOpen && (PERF_STATE.frameIdx % 6 === 0)){
-      let best = -1, bdSq = 35 * 35;
-      for(let i = 0; i < LANDMARKS.length; i++){
-        const L = LANDMARKS[i];
-        const ldx = L.px * S_XZ - player.x, ldz = L.pz * S_XZ - player.z;
-        const dSq = ldx * ldx + ldz * ldz;
-        if(dSq < bdSq){ bdSq = dSq; best = i; }
-      }
-      if(best >= 0){
-        const txt = (isTouch?'点按查看 · ':'点击或按 ' + (flyMode?'V':'E') + ' 查看 · ') + LANDMARKS[best].name;
-        if(txt !== _lastHintText){ hintEl.textContent = txt; _lastHintText = txt; }
-        if(!_lastHintVis){ hintEl.style.display = 'block'; _lastHintVis = true; }
-      } else if(_lastHintVis){
-        hintEl.style.display = 'none';
-        _lastHintVis = false;
+    if(!cardOpen && !canteenOpen && (PERF_STATE.frameIdx % 6 === 0)){
+      if(typeof CANTEEN_SYSTEM !== 'undefined' && CANTEEN_SYSTEM.isNear()){
+        if(_lastHintVis){ hintEl.style.display = 'none'; _lastHintVis = false; }
+      } else {
+        let best = -1, bdSq = 35 * 35;
+        for(let i = 0; i < LANDMARKS.length; i++){
+          const L = LANDMARKS[i];
+          const ldx = L.px * S_XZ - player.x, ldz = L.pz * S_XZ - player.z;
+          const dSq = ldx * ldx + ldz * ldz;
+          if(dSq < bdSq){ bdSq = dSq; best = i; }
+        }
+        if(best >= 0){
+          const txt = (isTouch?'点按查看 · ':'点击或按 ' + (flyMode?'V':'E') + ' 查看 · ') + LANDMARKS[best].name;
+          if(txt !== _lastHintText){ hintEl.textContent = txt; _lastHintText = txt; }
+          if(!_lastHintVis){ hintEl.style.display = 'block'; _lastHintVis = true; }
+        } else if(_lastHintVis){
+          hintEl.style.display = 'none';
+          _lastHintVis = false;
+        }
       }
     }
 
@@ -17149,6 +17829,7 @@ function tick(){
   }
   updateBlackSwans(t, dt);
   updateCampusLife(t, dt);
+  if(typeof CANTEEN_SYSTEM !== 'undefined') CANTEEN_SYSTEM.update(t, dt);
 
   // PERF-PASS: 喷泉远距离时降频至每 2 帧更新
   const fDistX = camera.position.x - 40, fDistZ = camera.position.z + 360;
