@@ -13571,47 +13571,7 @@ function buildDetailPass1Group(){
 
   /* ---- 4B & 4C & 4D. 井盖 + 排水沟/雨水箅子 + 路缘石/花岗岩阻车石球 ---- */
   (function detailManholesDrainsAndCurbs(){
-    // 1) 沿所有校内道路铺设圆形铸铁井盖 + 路缘双侧铸铁雨水排水箅子（DETAIL-PASS-2 桌面全密）
-    const mhStep = 22;
-    const grStep = 14;
-    for(const k in ROADS){
-      const rd = ROADS[k];
-      if(rd.off) continue;
-      const P = rd.pts.map(pt => [WX(pt[0]), WZ(pt[1])]);
-      const half = rd.w * M_PER_PX / 2;
-      for(let i = 0; i < P.length - 1; i++){
-        const ax = P[i][0], az = P[i][1], bx = P[i+1][0], bz = P[i+1][1];
-        const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
-        if(len < 8) continue;
-        const ux = dx / len, uz = dz / len, nx = -uz, nz = ux;
-        const ang = Math.atan2(dx, dz);
-
-        // 井盖（位于右侧外车道偏缘处）
-        const nMH = Math.max(1, Math.floor(len / mhStep));
-        for(let m = 0; m < nMH; m++){
-          const dist = (m + 0.5) * (len / nMH);
-          const mx = ax + ux * dist + nx * (half * 0.45);
-          const mz = az + uz * dist + nz * (half * 0.45);
-          if(dpInOtherRoad(mx, mz, k, 2.2) || inAnyWater(mx, mz)) continue;
-          flCyls.add('manholeRim', mx, 0.095, mz, 0.92, 0.026, 0.92);
-          flCyls.add('manhole',    mx, 0.102, mz, 0.78, 0.024, 0.78);
-        }
-
-        // 路缘铸铁雨水箅子（紧贴双侧路缘石内缘）
-        const nGR = Math.max(1, Math.floor(len / grStep));
-        for(let g = 0; g < nGR; g++){
-          const dist = (g + 0.5) * (len / nGR);
-          const cx = ax + ux * dist, cz = az + uz * dist;
-          if(dpInOtherRoad(cx, cz, k, 2.5)) continue;
-          [-1, 1].forEach(side => {
-            const gx = cx + nx * side * (half - 0.34);
-            const gz = cz + nz * side * (half - 0.34);
-            if(inAnyWater(gx, gz)) return;
-            flBoxes.add('stormGrate', gx, 0.098, gz, 0.44, 0.030, 0.76, ang);
-          });
-        }
-      }
-    }
+    // 1) 沿校内道路边缘的圆形井盖与路边排水篦子已统一迁入 ROAD_DRAINAGE_SYSTEM（2次 InstancedMesh 合批、避让斑马线与路口、三档画质 O(1) 调 count、雪景联动）
 
     // 2) 地标广场排水明沟槽（暗灰混凝土沟壁 + 铸铁盖板）与交替色花岗岩路缘石
     const LX = LIB_C[0], LZ = LIB_C[1];
@@ -16458,6 +16418,7 @@ let prevNonSnowLightIdx = 1;
 let _snowPrevRefl = true;
 let _wasSnowMode = false;
 let LIGHT_TRANS = null;
+let ROAD_DRAINAGE_SYSTEM = null;
 let _ltWinColTmp = null;
 let _ltHaloColTmp = null;
 let _ltBulbColTmp = null;
@@ -16642,6 +16603,7 @@ function applySnowMode(isSnow){
       rec.mat.envMapIntensity = isSnow ? (rec.origEnvInt * (rec.role === 'road' ? 0.52 : 0.42)) : rec.origEnvInt;
     }
   }
+  if(ROAD_DRAINAGE_SYSTEM && ROAD_DRAINAGE_SYSTEM.setSnowMode) ROAD_DRAINAGE_SYSTEM.setSnowMode(isSnow);
 }
 function applyLightingMood(idx, immediate){
   const prevIdx = curLightIdx;
@@ -19081,6 +19043,382 @@ STUDENT_NPC_SYSTEM = (function initStudentNpcSystem(){
 })();
 
 /* ============================================================
+   道路基础设施细节：圆形铸铁井盖 + 路边排水篦子（2 次 InstancedMesh 合批）
+   - 仅只读现有 ROADS 路网坐标推导边缘位置，绝不改动任何路网/建筑/标线/水体
+   - 间距 ~26-38m 错落布置，严格避开全部 38 处斑马线、路口中心、水体与建筑
+   - 画质三档按实例 count 缩放（流畅少/均衡中/极致多），切档零重建
+   - 雪景档下材质颜色与粗糙度联动薄雪微霜感，切回时完整复原
+   ============================================================ */
+ROAD_DRAINAGE_SYSTEM = (function initRoadDrainageSystem(){
+  try {
+  const sx = 1 / S_XZ, sy = 1 / S_Y;
+  const drainGroup = new THREE.Group();
+  drainGroup.name = '道路井盖与排水篦子';
+  drainGroup.userData.noMerge = true;
+
+  // 1. 程序化 Canvas 纹理（<= 128x128，零外部图片）
+  function makeManholeTex(){
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    const g = c.getContext('2d');
+    const cx = 64, cy = 64;
+    g.fillStyle = '#383d43';
+    g.fillRect(0, 0, 128, 128);
+    // 细腻铸铁颗粒噪点
+    for(let i = 0; i < 420; i++){
+      const x = (i * 53 + 17) % 128;
+      const y = (i * 97 + 29) % 128;
+      const v = 50 + ((i * 23) % 28);
+      g.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+      g.fillRect(x, y, 2, 2);
+    }
+    // 外圈金属承口边 + 环形凹槽阴影
+    g.strokeStyle = '#626a73';
+    g.lineWidth = 6;
+    g.beginPath(); g.arc(cx, cy, 58, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = '#1e2227';
+    g.lineWidth = 3.5;
+    g.beginPath(); g.arc(cx, cy, 52, 0, Math.PI * 2); g.stroke();
+    // 内圈双同心凹槽环
+    g.strokeStyle = '#535b64';
+    g.lineWidth = 2.5;
+    g.beginPath(); g.arc(cx, cy, 40, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = '#252a30';
+    g.lineWidth = 2;
+    g.beginPath(); g.arc(cx, cy, 37, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = '#586069';
+    g.lineWidth = 2.5;
+    g.beginPath(); g.arc(cx, cy, 20, 0, Math.PI * 2); g.stroke();
+    // 8 向防滑放射筋与外缘 16 凸齿
+    for(let a = 0; a < 8; a++){
+      const ang = (a / 8) * Math.PI * 2;
+      g.strokeStyle = '#24292e';
+      g.lineWidth = 3.2;
+      g.beginPath();
+      g.moveTo(cx + Math.cos(ang) * 21, cy + Math.sin(ang) * 21);
+      g.lineTo(cx + Math.cos(ang) * 50, cy + Math.sin(ang) * 50);
+      g.stroke();
+      g.strokeStyle = '#606871';
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.moveTo(cx + Math.cos(ang) * 22, cy + Math.sin(ang) * 22);
+      g.lineTo(cx + Math.cos(ang) * 49, cy + Math.sin(ang) * 49);
+      g.stroke();
+    }
+    g.fillStyle = '#5c646d';
+    for(let k = 0; k < 16; k++){
+      const ang = (k / 16) * Math.PI * 2 + 0.19;
+      g.beginPath();
+      g.arc(cx + Math.cos(ang) * 45, cy + Math.sin(ang) * 45, 2.2, 0, Math.PI * 2);
+      g.fill();
+    }
+    // 两侧对称撬孔 + 中心微凸徽章环
+    g.fillStyle = '#181b1f';
+    g.fillRect(cx - 46, cy - 3, 7, 6);
+    g.fillRect(cx + 39, cy - 3, 7, 6);
+    g.fillStyle = '#484f57';
+    g.beginPath(); g.arc(cx, cy, 10, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#252a30'; g.lineWidth = 1.6;
+    g.beginPath(); g.arc(cx, cy, 10, 0, Math.PI * 2); g.stroke();
+
+    const t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    t.anisotropy = MAX_ANISO;
+    t.needsUpdate = true;
+    return t;
+  }
+
+  function makeGrateTex(){
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 96;
+    const g = c.getContext('2d');
+    // 底部深暗排水井槽（制造真实格栅透深感）
+    g.fillStyle = '#14171b';
+    g.fillRect(0, 0, 128, 96);
+    // 铸铁外框与高光倒角
+    g.strokeStyle = '#4b525a';
+    g.lineWidth = 10;
+    g.strokeRect(5, 5, 118, 86);
+    g.strokeStyle = '#68707a';
+    g.lineWidth = 2;
+    g.strokeRect(2, 2, 124, 92);
+    // 7 根等距横向铸铁格栅条 + 中央纵向加强筋
+    const barCount = 7;
+    const usableH = 74;
+    for(let i = 0; i < barCount; i++){
+      const y = 11 + Math.round(((i + 0.5) / barCount) * usableH);
+      g.fillStyle = '#22262b';
+      g.fillRect(10, y + 2, 108, 3);
+      g.fillStyle = '#4e565e';
+      g.fillRect(10, y - 2, 108, 5);
+      g.fillStyle = '#6a727c';
+      g.fillRect(10, y - 2, 108, 1.5);
+    }
+    // 纵向中筋
+    g.fillStyle = '#535b64';
+    g.fillRect(60, 8, 8, 80);
+    g.fillStyle = '#6c747e';
+    g.fillRect(61, 8, 2, 80);
+
+    const t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    t.anisotropy = MAX_ANISO;
+    t.needsUpdate = true;
+    return t;
+  }
+
+  const texManhole = makeManholeTex();
+  const texGrate   = makeGrateTex();
+
+  // 2. 深灰金属 PBR 材质（贴地 polygonOffset 防 Z-fighting）
+  const matManhole = new THREE.MeshStandardMaterial({
+    map: texManhole,
+    color: new THREE.Color(0xd2d7dc).convertSRGBToLinear(),
+    roughness: 0.48,
+    metalness: 0.72,
+    envMapIntensity: 1.25,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3
+  });
+  const matGrate = new THREE.MeshStandardMaterial({
+    map: texGrate,
+    color: new THREE.Color(0xc8ced4).convertSRGBToLinear(),
+    roughness: 0.52,
+    metalness: 0.68,
+    envMapIntensity: 1.15,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3
+  });
+
+  // 3. 避让检测：38 处斑马线、交叉口中心、水体、建筑
+  const CROSSWALK_PTS = [
+    // buildDetailedRoads() 29 处斑马线
+    [638,1203],[382,1203],[327,1132],[327,766],[348,747],[158,742],[158,588],[308,588],
+    [639,747],[958,723],[973,572],[950,551],[604,535],[972,272],[972,230],[1185,251],
+    [1205,808],[1006,1203],[1054,1203],[1032,1182],[1012,853],[1184,689],[996,717],
+    [327,532],[327,360],[1292,1222],[950,251],[1383,270],[755,745],
+    // detailExtraCrosswalks() 9 处斑马线
+    [548,1203],[728,1203],[1205,620],[1205,545],[1205,470],[1205,395],[639,551],[327,965],[1008,925]
+  ].map(p => [WX(p[0]), WZ(p[1])]);
+
+  const CROSSWALK_CLR_SQ = 6.0 * 6.0; // 模型空间 6.0 单位 ≈ 世界 9.0m，完整避开斑马线/停止线/减速带
+  function nearAnyCrosswalk(x, z){
+    for(let i = 0; i < CROSSWALK_PTS.length; i++){
+      const dx = x - CROSSWALK_PTS[i][0], dz = z - CROSSWALK_PTS[i][1];
+      if(dx * dx + dz * dz < CROSSWALK_CLR_SQ) return true;
+    }
+    return false;
+  }
+
+  function nearOtherRoad(x, z, skipKey, pad){
+    for(const k in ROADS){
+      if(k === skipKey) continue;
+      const rd = ROADS[k], P = rd.pts;
+      const half = rd.w * M_PER_PX * 0.5 + pad;
+      for(let i = 0; i < P.length - 1; i++){
+        if(distToSeg(x, z, WX(P[i][0]), WZ(P[i][1]), WX(P[i + 1][0]), WZ(P[i + 1][1])) < half) return true;
+      }
+    }
+    return false;
+  }
+
+  function nearWaterOrBldg(x, z){
+    if(inAnyWater(x, z) || inAnyWater(x + 0.6, z) || inAnyWater(x - 0.6, z) || inAnyWater(x, z + 0.6) || inAnyWater(x, z - 0.6)) return true;
+    if(inAnyB(x, z, 0.35)) return true;
+    return false;
+  }
+
+  function detHash(a, b){
+    const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453123;
+    return h - Math.floor(h);
+  }
+
+  // 4. 沿现有 ROADS 校内道路边缘只读推导井盖与排水篦子位姿（间距 ~26-38m 错落布置）
+  const manholeItems = [];
+  const grateItems   = [];
+  const mhStepM = 27.0 / S_XZ; // 极致档 ~27m 世界间距，均衡档 ~38m
+  const grStepM = 26.0 / S_XZ; // 极致档 ~26m 世界间距，均衡档 ~37m
+  let roadIdx = 0;
+
+  for(const k in ROADS){
+    const rd = ROADS[k];
+    if(!rd || rd.off || !rd.pts || rd.pts.length < 2) continue;
+    roadIdx++;
+    const P = rd.pts.map(pt => [WX(pt[0]), WZ(pt[1])]);
+    const half = rd.w * M_PER_PX * 0.5;
+    const mhOff = Math.max(0.55, half - 0.90); // 车行道外缘靠边
+    const grOff = Math.max(0.45, half - 0.18); // 紧贴路缘石内缘
+
+    for(let i = 0; i < P.length - 1; i++){
+      const ax = P[i][0], az = P[i][1], bx = P[i + 1][0], bz = P[i + 1][1];
+      const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
+      if(len < 12) continue;
+      const ux = dx / len, uz = dz / len;
+      const nx = -uz, nz = ux;
+      const ang = Math.atan2(dx, dz);
+      const endMargin = Math.min(4.2, len * 0.22);
+      const usableLen = len - endMargin * 2;
+      if(usableLen < 4) continue;
+
+      // 4a. 圆形井盖（错落分布于道路两侧偏缘）
+      const nMH = Math.max(1, Math.floor(usableLen / mhStepM));
+      const mhSpan = usableLen / nMH;
+      for(let m = 0; m < nMH; m++){
+        const jitter = (detHash(roadIdx * 31 + i, m * 17 + 3) - 0.5) * Math.min(2.0, mhSpan * 0.22);
+        const dist = endMargin + (m + 0.35) * mhSpan + jitter;
+        const cx = ax + ux * dist, cz = az + uz * dist;
+        const side = ((roadIdx + i + m) % 2 === 0) ? 1 : -1;
+        const mx = cx + nx * side * mhOff;
+        const mz = cz + nz * side * mhOff;
+        if(nearOtherRoad(mx, mz, k, 4.0) || nearAnyCrosswalk(mx, mz) || nearWaterOrBldg(mx, mz)) continue;
+        manholeItems.push({
+          x: mx, z: mz,
+          ry: ang + detHash(mx, mz) * Math.PI * 2,
+          tier: manholeItems.length % 3
+        });
+      }
+
+      // 4b. 路边排水篦子（与井盖半步错位并置于对侧路缘）
+      const nGR = Math.max(1, Math.floor(usableLen / grStepM));
+      const grSpan = usableLen / nGR;
+      for(let g = 0; g < nGR; g++){
+        const jitter = (detHash(roadIdx * 47 + i, g * 23 + 11) - 0.5) * Math.min(1.6, grSpan * 0.18);
+        const dist = endMargin + (g + 0.78) * grSpan + jitter;
+        const cx = ax + ux * dist, cz = az + uz * dist;
+        const side = ((roadIdx + i + g) % 2 === 0) ? -1 : 1;
+        const gx = cx + nx * side * grOff;
+        const gz = cz + nz * side * grOff;
+        // 避开南门厚德广场无路缘开口段
+        if(k === 'nanhu' && Math.abs(gx) < 42) continue;
+        if(nearOtherRoad(gx, gz, k, 4.0) || nearAnyCrosswalk(gx, gz) || nearWaterOrBldg(gx, gz)) continue;
+        grateItems.push({
+          x: gx, z: gz,
+          ry: ang,
+          tier: grateItems.length % 3
+        });
+      }
+    }
+  }
+
+  // 按画质档位排序（0=全档位, 1=均衡+极致, 2=仅极致），切换画质时 O(1) 仅改 count 且全校均匀分布！
+  manholeItems.sort((a, b) => a.tier - b.tier);
+  grateItems.sort((a, b) => a.tier - b.tier);
+
+  function calcTierCounts(list){
+    let cLow = 0, cMed = 0;
+    for(let i = 0; i < list.length; i++){
+      if(list[i].tier === 0) cLow++;
+      if(list[i].tier <= 1) cMed++;
+    }
+    return { low: cLow, medium: cMed, high: list.length };
+  }
+  const mhTierCounts = calcTierCounts(manholeItems);
+  const grTierCounts = calcTierCounts(grateItems);
+
+  // 5. 创建 2 个 InstancedMesh（直径 ~0.70m 井盖 + 0.60×0.40m 排水篦子，贴地微抬 ~0.016m 防闪烁）
+  const hThickness = 0.014 * sy; // 世界厚度 ~0.014m
+  const yCenter    = 0.08 + 0.004 + hThickness * 0.5; // 路基 y=0.08，顶面约高出路面 0.018m（世界尺度）
+
+  const mhRadius = 0.35 * sx; // 直径 0.70m（世界尺度）
+  const geoManhole = new THREE.CylinderGeometry(mhRadius, mhRadius * 1.035, hThickness, 16);
+  const geoGrate   = new THREE.BoxGeometry(0.40 * sx, hThickness, 0.60 * sx);
+
+  const imManhole = manholeItems.length > 0 ? new THREE.InstancedMesh(geoManhole, matManhole, manholeItems.length) : null;
+  const imGrate   = grateItems.length > 0   ? new THREE.InstancedMesh(geoGrate,   matGrate,   grateItems.length)   : null;
+
+  const mtx = new THREE.Matrix4();
+  const pos = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+  const eul = new THREE.Euler();
+  const scl = new THREE.Vector3(1, 1, 1);
+
+  if(imManhole){
+    for(let i = 0; i < manholeItems.length; i++){
+      const it = manholeItems[i];
+      pos.set(it.x, yCenter, it.z);
+      eul.set(0, it.ry, 0, 'YXZ');
+      quat.setFromEuler(eul);
+      mtx.compose(pos, quat, scl);
+      imManhole.setMatrixAt(i, mtx);
+    }
+    imManhole.instanceMatrix.needsUpdate = true;
+    imManhole.frustumCulled = false;
+    imManhole.castShadow = false;
+    imManhole.receiveShadow = true;
+    imManhole.renderOrder = 2;
+    drainGroup.add(imManhole);
+  }
+
+  if(imGrate){
+    for(let i = 0; i < grateItems.length; i++){
+      const it = grateItems[i];
+      pos.set(it.x, yCenter, it.z);
+      eul.set(0, it.ry, 0, 'YXZ');
+      quat.setFromEuler(eul);
+      mtx.compose(pos, quat, scl);
+      imGrate.setMatrixAt(i, mtx);
+    }
+    imGrate.instanceMatrix.needsUpdate = true;
+    imGrate.frustumCulled = false;
+    imGrate.castShadow = false;
+    imGrate.receiveShadow = true;
+    imGrate.renderOrder = 2;
+    drainGroup.add(imGrate);
+  }
+
+  worldRoot.add(drainGroup);
+
+  function setQualityTier(tierKey){
+    const k = (tierKey === 'low' || tierKey === 'high') ? tierKey : 'medium';
+    if(imManhole){
+      imManhole.count = mhTierCounts[k];
+      imManhole.visible = imManhole.count > 0;
+    }
+    if(imGrate){
+      imGrate.count = grTierCounts[k];
+      imGrate.visible = imGrate.count > 0;
+    }
+  }
+
+  function setSnowMode(isSnow){
+    if(isSnow){
+      matManhole.color.setHex(0xe2eaf2).convertSRGBToLinear();
+      matManhole.roughness = 0.74;
+      matManhole.metalness = 0.34;
+      matGrate.color.setHex(0xd4dde6).convertSRGBToLinear();
+      matGrate.roughness = 0.72;
+      matGrate.metalness = 0.38;
+    } else {
+      matManhole.color.setHex(0xd2d7dc).convertSRGBToLinear();
+      matManhole.roughness = 0.48;
+      matManhole.metalness = 0.72;
+      matGrate.color.setHex(0xc8ced4).convertSRGBToLinear();
+      matGrate.roughness = 0.52;
+      matGrate.metalness = 0.68;
+    }
+  }
+
+  setQualityTier(PERF_STATE ? PERF_STATE.tier : 'medium');
+  setSnowMode(curLightIdx === SNOW_LIGHT_IDX);
+
+  return {
+    setQualityTier: setQualityTier,
+    setSnowMode: setSnowMode,
+    counts: { manhole: mhTierCounts, grate: grTierCounts }
+  };
+  } catch(err){
+    console.warn('[CampusHD] 道路井盖与排水篦子系统初始化失败，已降级跳过:', err);
+    return {
+      setQualityTier: function(){},
+      setSnowMode: function(){},
+      counts: { manhole: { low: 0, medium: 0, high: 0 }, grate: { low: 0, medium: 0, high: 0 } }
+    };
+  }
+})();
+
+/* ============================================================
    PERF-PASS: 三档画质切换器（流畅 / 均衡[默认] / 极致）+ 左上角实时 FPS/帧时间 + 自动降档监控
    ============================================================ */
 const PERF_CONTROLLER = (function initPerfController(){
@@ -19137,6 +19475,7 @@ const PERF_CONTROLLER = (function initPerfController(){
     if(SNOW_PARTICLES && SNOW_PARTICLES.setTier) SNOW_PARTICLES.setTier(P.key);
     if(CANTEEN_SYSTEM && CANTEEN_SYSTEM.setQualityTier) CANTEEN_SYSTEM.setQualityTier(P.key);
     if(STUDENT_NPC_SYSTEM && STUDENT_NPC_SYSTEM.setQualityTier) STUDENT_NPC_SYSTEM.setQualityTier(P.key);
+    if(ROAD_DRAINAGE_SYSTEM && ROAD_DRAINAGE_SYSTEM.setQualityTier) ROAD_DRAINAGE_SYSTEM.setQualityTier(P.key);
     PERF_STATE.lodDirty = true;
     updatePerfLOD(camera.position, true);
 
