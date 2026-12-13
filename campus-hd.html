@@ -4108,29 +4108,41 @@ const texPave = (function(){
   t.repeat.set(0.22, 0.22);
   return t;
 })();
-/* 写实级 256px 风化粗颗粒沥青路面纹理（含骨料杂色、细微轮迹磨耗与微裂纹！） */
-const texRoad = (function(){
-  const {c,g} = makeCanvas(256);
-  g.fillStyle='#969ca2'; g.fillRect(0,0,256,256);
-  // 细微纵向车辙深浅色带
-  const gr = g.createLinearGradient(0,0,256,0);
-  gr.addColorStop(0,'rgba(40,44,48,0.12)'); gr.addColorStop(0.28,'rgba(255,255,255,0.06)');
-  gr.addColorStop(0.5,'rgba(30,34,38,0.10)'); gr.addColorStop(0.75,'rgba(255,255,255,0.06)');
-  gr.addColorStop(1,'rgba(40,44,48,0.12)');
-  g.fillStyle = gr; g.fillRect(0,0,256,256);
-  // 数千颗精细沥青石子骨料
-  for(let i=0;i<5200;i++){
-    const v = 112 + ((i*41 + (i%17)*13)%76);
-    g.fillStyle = `rgb(${v},${v+2},${v+4})`;
-    g.fillRect((i*73 + (i%11)*19)%256, (i*139 + (i%7)*23)%256, (i%3===0?2:1), (i%4===0?2:1));
-  }
-  // 极轻微自然沥青接缝
-  g.strokeStyle='rgba(38,42,46,0.18)'; g.lineWidth=1.2;
-  g.beginPath(); g.moveTo(0,128); g.lineTo(256,128); g.stroke();
-  const t = canvasTex(c);
-  t.repeat.set(0.14, 0.14);
-  return t;
-})();
+/* 写实级 256px 沥青路面程序化纹理（细骨料噪点 + 轻微修补痕/接缝，生成失败回退纯色材质） */
+let texRoad = null;
+try {
+  texRoad = (function(){
+    const S = 256;
+    const {c,g} = makeCanvas(S);
+    g.fillStyle = '#8e949a'; g.fillRect(0, 0, S, S);
+    // 细骨料噪点（写实低对比，避免远近发花）
+    for(let i = 0; i < 4200; i++){
+      const h = (i * 41 + (i % 17) * 13) % 38;
+      const v = 124 + h;
+      g.fillStyle = `rgb(${v},${v+1},${v+3})`;
+      g.fillRect((i * 73 + (i % 11) * 19) % S, (i * 139 + (i % 7) * 23) % S, (i % 5 === 0 ? 2 : 1), 1);
+    }
+    // 轻微沥青修补痕（内缩于瓦片内部，避免接缝截断）
+    g.fillStyle = 'rgba(42,46,52,0.12)';
+    g.fillRect(34, 52, 54, 32);
+    g.strokeStyle = 'rgba(28,32,38,0.20)'; g.lineWidth = 1.0;
+    g.strokeRect(34, 52, 54, 32);
+    // 无缝平铺轻微横向接缝
+    g.strokeStyle = 'rgba(32,36,42,0.18)'; g.lineWidth = 1.0;
+    g.beginPath();
+    for(let x = 0; x <= S; x += 8){
+      const y = 128 + Math.sin((x / S) * Math.PI * 2) * 1.6;
+      if(x === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.stroke();
+    const t = canvasTex(c);
+    t.repeat.set(0.22, 0.22);
+    return t;
+  })();
+} catch(err){
+  console.warn('[CampusHD] 基础沥青纹理生成失败，将回退纯色材质:', err);
+  texRoad = null;
+}
 /* 水面波纹（256px 细腻湖波与日照微光，按 ~12m 尺度平铺） */
 const texWater = (function(){
   const {c,g} = makeCanvas(256);
@@ -4808,7 +4820,12 @@ function buildTerrainMeshes(){
       mat = new THREE.MeshLambertMaterial({color:T.c1, map:texPave, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1});
     } else if(T.kind === 'road'){
       const f = T.y < 0.06 ? 2 : 1;
-      mat = new THREE.MeshLambertMaterial({color:T.c1, map:texRoad, polygonOffset:true, polygonOffsetFactor:f, polygonOffsetUnits:f});
+      const roadOpt = {color:T.c1, polygonOffset:true, polygonOffsetFactor:f, polygonOffsetUnits:f};
+      if(texRoad){
+        texRoad.anisotropy = MAX_ANISO;
+        roadOpt.map = texRoad;
+      }
+      mat = new THREE.MeshLambertMaterial(roadOpt);
     } else if(T.kind === 'courtB'){
       mat = new THREE.MeshLambertMaterial({map:texCourtBlue, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2});
     } else if(T.kind === 'pitch'){
@@ -15039,51 +15056,93 @@ function upgradeCampusToPBR(){
   const hdPlazaWetTerrain = hdCloneSet(hdPlazaWetUnit, 0.22, 0.22);
   const hdPlazaWetBox     = hdCloneSet(hdPlazaWetUnit, 2, 2);
 
-  // 1d. 雨后湿润沥青路面 PBR 贴图（粗骨料颗粒 + 轮迹 + 微裂纹 + 镜面反光水渍粗糙度）
-  const hdAsphaltWetUnit = (function(){
-    const S = 256;
-    const cD = hdMakeCanvas(S, S), gD = cD.getContext('2d');
-    const cB = hdMakeCanvas(S, S), gB = cB.getContext('2d');
-    const cR = hdMakeCanvas(S, S), gR = cR.getContext('2d');
-    const imD = gD.createImageData(S, S), imB = gB.createImageData(S, S), imR = gR.createImageData(S, S);
-    for(let y = 0; y < S; y++){
-      for(let x = 0; x < S; x++){
-        const u = x / S, v = y / S;
-        const macro  = hdTileFbm(u, v, 4, 3, 103);
-        const puddle = hdTileFbm(u, v, 3, 3, 139);
-        const micro  = hdTileFbm(u, v, 24, 2, 191);
-        const grain  = hdHash2(x, y, 163);
-        const wet = Math.max(0, Math.min(1, (puddle - 0.46) * 3.8));
-        // 乘以路网底色 #666c72 / #737980 后呈真实深灰湿润沥青
-        const base = (138 + macro * 36 + micro * 18 + (grain - 0.5) * 34) * (1 - wet * 0.28);
-        const i = (y * S + x) * 4;
-        imD.data[i]   = Math.max(48, Math.min(235, base * 0.98));
-        imD.data[i+1] = Math.max(48, Math.min(235, base * 0.99));
-        imD.data[i+2] = Math.max(52, Math.min(242, base * 1.05));
-        imD.data[i+3] = 255;
-        const vB = Math.max(0, Math.min(255, 128 + ((grain - 0.5) * 110 + (micro - 0.5) * 48) * (1 - wet * 0.88)));
-        imB.data[i] = imB.data[i+1] = imB.data[i+2] = vB; imB.data[i+3] = 255;
-        const vR = Math.max(18, Math.min(242, (222 - macro * 26) * (1 - wet) + 20 * wet));
-        imR.data[i] = imR.data[i+1] = imR.data[i+2] = vR; imR.data[i+3] = 255;
+  // 1d. 沥青路面程序化 PBR 贴图（256x256：细骨料噪点 + 轻微修补痕/接缝 + 柔和雨后湿润粗糙度，失败回退纯色）
+  let hdAsphaltWetUnit = null;
+  let hdAsphaltWetTerrain = null;
+  let hdAsphaltWetBox = null;
+  try {
+    hdAsphaltWetUnit = (function(){
+      const S = 256;
+      const cD = hdMakeCanvas(S, S), gD = cD.getContext('2d');
+      const cB = hdMakeCanvas(S, S), gB = cB.getContext('2d');
+      const cR = hdMakeCanvas(S, S), gR = cR.getContext('2d');
+      const imD = gD.createImageData(S, S), imB = gB.createImageData(S, S), imR = gR.createImageData(S, S);
+      for(let y = 0; y < S; y++){
+        for(let x = 0; x < S; x++){
+          const u = x / S, v = y / S;
+          const macro  = hdTileFbm(u, v, 4, 3, 103);
+          const puddle = hdTileFbm(u, v, 3, 3, 139);
+          const micro  = hdTileFbm(u, v, 16, 2, 191);
+          const grain  = hdHash2(x, y, 163);
+          const speck  = hdHash2(x, y, 277);
+          const wet = Math.max(0, Math.min(1, (puddle - 0.50) * 2.6));
+          const fleck = speck > 0.96 ? 12 : (speck < 0.04 ? -12 : 0);
+          // 乘以路网底色 #666c72 / #737980 后呈写实沉稳深灰细骨料沥青（控制对比度，雪景混合不发花）
+          const base = (150 + (macro - 0.5) * 22 + (micro - 0.5) * 14 + (grain - 0.5) * 18 + fleck) * (1 - wet * 0.18);
+          const i = (y * S + x) * 4;
+          imD.data[i]   = Math.max(68, Math.min(228, base * 0.98));
+          imD.data[i+1] = Math.max(68, Math.min(228, base * 0.99));
+          imD.data[i+2] = Math.max(72, Math.min(234, base * 1.03));
+          imD.data[i+3] = 255;
+          const vB = Math.max(0, Math.min(255, 128 + ((grain - 0.5) * 68 + (micro - 0.5) * 36) * (1 - wet * 0.82)));
+          imB.data[i] = imB.data[i+1] = imB.data[i+2] = vB; imB.data[i+3] = 255;
+          const vR = Math.max(36, Math.min(240, (224 - macro * 20) * (1 - wet) + 38 * wet));
+          imR.data[i] = imR.data[i+1] = imR.data[i+2] = vR; imR.data[i+3] = 255;
+        }
       }
-    }
-    gD.putImageData(imD, 0, 0); gB.putImageData(imB, 0, 0); gR.putImageData(imR, 0, 0);
-    // 细微沥青老化裂纹
-    gD.strokeStyle = 'rgba(28,30,36,0.34)'; gD.lineWidth = 1.1;
-    for(let k = 0; k < 5; k++){
-      let px = hdHash2(k, 1, 809) * S, py = hdHash2(k, 2, 809) * S;
-      gD.beginPath(); gD.moveTo(px, py);
-      for(let s = 0; s < 10; s++){
-        px += (hdHash2(k, s + 10, 811) - 0.5) * 26;
-        py += (hdHash2(k, s + 30, 811) - 0.5) * 26;
-        gD.lineTo(px, py);
+      gD.putImageData(imD, 0, 0); gB.putImageData(imB, 0, 0); gR.putImageData(imR, 0, 0);
+      // 轻微沥青修补块（低对比、内缩于瓦片内防裁切接缝，同步微调粗糙度与边缘微凹）
+      const patches = [
+        { x: 34,  y: 52,  w: 54, h: 32, fill: 'rgba(38,42,48,0.13)',    edge: 'rgba(26,29,34,0.22)', rough: 'rgba(156,156,156,0.24)' },
+        { x: 154, y: 162, w: 46, h: 28, fill: 'rgba(188,192,198,0.07)', edge: 'rgba(32,35,40,0.18)', rough: 'rgba(176,176,176,0.18)' }
+      ];
+      for(let pi = 0; pi < patches.length; pi++){
+        const p = patches[pi];
+        gD.fillStyle = p.fill; gD.fillRect(p.x, p.y, p.w, p.h);
+        gD.strokeStyle = p.edge; gD.lineWidth = 1.0; gD.strokeRect(p.x, p.y, p.w, p.h);
+        gB.strokeStyle = 'rgba(92,92,92,0.34)'; gB.lineWidth = 1.1; gB.strokeRect(p.x, p.y, p.w, p.h);
+        gR.fillStyle = p.rough; gR.fillRect(p.x, p.y, p.w, p.h);
+      }
+      // 无缝循环铺装施工接缝（周期正弦微颤，左右端严格闭合）
+      gD.strokeStyle = 'rgba(30,33,38,0.18)'; gD.lineWidth = 1.0;
+      gB.strokeStyle = 'rgba(88,88,88,0.34)'; gB.lineWidth = 1.0;
+      gD.beginPath(); gB.beginPath();
+      for(let sx = 0; sx <= S; sx += 8){
+        const sy = 128 + Math.sin((sx / S) * Math.PI * 2) * 1.8;
+        if(sx === 0){ gD.moveTo(sx, sy); gB.moveTo(sx, sy); }
+        else { gD.lineTo(sx, sy); gB.lineTo(sx, sy); }
+      }
+      gD.stroke(); gB.stroke();
+      gD.strokeStyle = 'rgba(200,204,210,0.06)'; gD.lineWidth = 0.8;
+      gD.beginPath();
+      for(let sx = 0; sx <= S; sx += 8){
+        const sy = 129.4 + Math.sin((sx / S) * Math.PI * 2) * 1.8;
+        if(sx === 0) gD.moveTo(sx, sy); else gD.lineTo(sx, sy);
       }
       gD.stroke();
-    }
-    return { map: hdToTex(cD, 1, 1, true), bumpMap: hdToTex(cB, 1, 1, false), roughnessMap: hdToTex(cR, 1, 1, false) };
-  })();
-  const hdAsphaltWetTerrain = hdCloneSet(hdAsphaltWetUnit, 0.14, 0.14);
-  const hdAsphaltWetBox     = hdCloneSet(hdAsphaltWetUnit, 2, 2);
+      // 3 条轻微细裂纹（保持在瓦片内部避免边界突变）
+      gD.strokeStyle = 'rgba(28,31,36,0.20)'; gD.lineWidth = 0.9;
+      for(let k = 0; k < 3; k++){
+        let px = 44 + hdHash2(k, 1, 809) * (S - 88);
+        let py = 44 + hdHash2(k, 2, 809) * (S - 88);
+        gD.beginPath(); gD.moveTo(px, py);
+        for(let s = 0; s < 5; s++){
+          px = Math.max(18, Math.min(S - 18, px + (hdHash2(k, s + 10, 811) - 0.5) * 18));
+          py = Math.max(18, Math.min(S - 18, py + (hdHash2(k, s + 30, 811) - 0.5) * 18));
+          gD.lineTo(px, py);
+        }
+        gD.stroke();
+      }
+      return { map: hdToTex(cD, 1, 1, true), bumpMap: hdToTex(cB, 1, 1, false), roughnessMap: hdToTex(cR, 1, 1, false) };
+    })();
+    hdAsphaltWetTerrain = hdCloneSet(hdAsphaltWetUnit, 0.22, 0.22);
+    hdAsphaltWetBox     = hdCloneSet(hdAsphaltWetUnit, 2.5, 2.5);
+  } catch(err){
+    console.warn('[CampusHD] PBR 沥青程序化纹理生成失败，将回退纯色材质:', err);
+    hdAsphaltWetUnit = null;
+    hdAsphaltWetTerrain = null;
+    hdAsphaltWetBox = null;
+  }
 
   // 1e. 琉璃筒瓦/坡屋顶 PBR 贴图（中性明暗瓦垄，叠加任意青瓦/蓝灰/陶红屋顶原色均显立体瓦沟与釉面高光！）
   const hdRoofTileUnit = (function(){
@@ -15308,7 +15367,7 @@ function upgradeCampusToPBR(){
     const isGrassTex = (mat.map === window.__texGrassTurf || mat.map === texPitch || (hasMap && texHsl && texHsl.h >= 0.20 && texHsl.h <= 0.43 && texHsl.s > 0.22));
     const isCourtTex = (mat.map === texCourtBlue);
     const isKnownGlassMap = (mat.map === texGlass || mat.map === texLibGlass);
-    const isGenericRoad = (mat.map === texRoad);
+    const isGenericRoad = !!(texRoad && mat.map === texRoad);
     const isGenericPave = (mat.map === texPave);
     const isGenericStone = (mat.map === texStone);
     const isGenericTile  = (mat.map === texTile);
@@ -15348,13 +15407,18 @@ function upgradeCampusToPBR(){
       roughness = 0.58; metalness = 0.02; envInt = 0.78;
       snowRole = 'pave';
     } else if(isGenericRoad || (ctx.isOutdoorGround && !hasMap && hsl.s < 0.12 && hsl.l < 0.48 && hsl.l > 0.12)){
-      // 道路沥青：程序化湿润沥青纹理 + 雨后水渍低粗糙度 + Clearcoat 晚霞镜面反射！
+      // 道路沥青：程序化细骨料/修补痕/接缝纹理 + 柔和湿润粗糙度（生成失败安全回退纯色）
       const aSet = isGenericRoad ? hdAsphaltWetTerrain : hdAsphaltWetBox;
-      usePhysical = true;
-      mapOut = aSet.map; bumpMap = aSet.bumpMap; bumpScale = 0.065;
-      roughMap = aSet.roughnessMap; roughness = 0.92; metalness = 0.05;
-      clearcoat = 0.78; clearcoatRoughMap = aSet.roughnessMap; clearcoatRough = 0.78;
-      envInt = 1.95;
+      if(aSet && aSet.map){
+        usePhysical = true;
+        mapOut = aSet.map; bumpMap = aSet.bumpMap; bumpScale = 0.036;
+        roughMap = aSet.roughnessMap; roughness = 0.90; metalness = 0.04;
+        clearcoat = 0.62; clearcoatRoughMap = aSet.roughnessMap; clearcoatRough = 0.78;
+        envInt = 1.65;
+      } else {
+        mapOut = null;
+        roughness = 0.88; metalness = 0.03; envInt = 0.72;
+      }
       snowRole = 'road';
     } else if(isGenericPave || (ctx.isOutdoorGround && !mat.transparent && effHsl.s < 0.22 && effHsl.l >= 0.40)){
       // 全校广场/人行道/步道/石板铺装：湿润花岗岩反射增强（保留中轴回字/扇形/孔苑等原创拼花！）
@@ -15476,7 +15540,7 @@ function upgradeCampusToPBR(){
     if(!ctx.inDorm308 && snowRole && !windowMode && !mat.transparent){
       outMat.userData.snowRole = snowRole;
       if(usePhysical && (snowRole === 'road' || snowRole === 'pave')){
-        SNOW_MAT_RECORDS.push({ mat: outMat, role: snowRole, origClearcoat: clearcoat, origEnvInt: envInt });
+        SNOW_MAT_RECORDS.push({ mat: outMat, role: snowRole, origClearcoat: clearcoat, origEnvInt: envInt, origBumpScale: bumpScale });
       }
     }
     bucketMap.set(cacheKey, outMat);
@@ -16571,8 +16635,11 @@ function applySnowMode(isSnow){
     if(rec.role === 'lawnPatch'){
       rec.mat.opacity = isSnow ? (rec.origOpacity * 0.12) : rec.origOpacity;
     } else if(rec.role === 'road' || rec.role === 'pave'){
-      if(rec.mat.clearcoat !== undefined) rec.mat.clearcoat = isSnow ? (rec.role === 'road' ? 0.22 : 0.08) : rec.origClearcoat;
-      rec.mat.envMapIntensity = isSnow ? (rec.origEnvInt * (rec.role === 'road' ? 0.58 : 0.42)) : rec.origEnvInt;
+      if(rec.mat.clearcoat !== undefined) rec.mat.clearcoat = isSnow ? (rec.role === 'road' ? 0.18 : 0.08) : rec.origClearcoat;
+      if(rec.origBumpScale !== undefined && rec.mat.bumpScale !== undefined){
+        rec.mat.bumpScale = isSnow ? (rec.origBumpScale * (rec.role === 'road' ? 0.45 : 0.65)) : rec.origBumpScale;
+      }
+      rec.mat.envMapIntensity = isSnow ? (rec.origEnvInt * (rec.role === 'road' ? 0.52 : 0.42)) : rec.origEnvInt;
     }
   }
 }
