@@ -8344,6 +8344,7 @@ function buildYanyiCenterGroup(){
                        + 体育公园与全校林荫小道网 + 35+ 彩叶花圃 + InstancedMesh 四季立体植物群落
    （全部高频构件采用 THREE.InstancedMesh 合批，渲染数千立体设施与近千棵多冠乔木仍保 60FPS！）
    ============================================================ */
+let SIDEWALK_PAVING_SYSTEM = null;
 function buildCampusLandscapeGroup(){
   const g = new THREE.Group();
   g.name = '全校道路水系小道花圃与绿植';
@@ -8400,14 +8401,256 @@ function buildCampusLandscapeGroup(){
     };
   }
 
+  /* ---- 0b. 校内人行道/步道写实透水砖程序化纹理（256x256，含主干道边缘盲道条带）+ 深灰路缘石 ---- */
+  let matCurbPave = null;
+  let matSidewalkMainPave = null;
+  let matSidewalkBranchPave = null;
+  let matFootpathPave = null;
+  try {
+    const swHash = function(a, b){
+      const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453123;
+      return h - Math.floor(h);
+    };
+    const makeSidewalkTexSet = function(withTactile, rx, ry){
+      const S = 256, cell = 32; // 8×8 砖格，配合 repeat(1, 3.4) 约 35cm×35cm 真实透水砖尺度
+      const cD = document.createElement('canvas'); cD.width = S; cD.height = S;
+      const gD = cD.getContext('2d');
+      const cB = document.createElement('canvas'); cB.width = S; cB.height = S;
+      const gB = cB.getContext('2d');
+
+      gD.fillStyle = '#cfd4d8'; gD.fillRect(0, 0, S, S);
+      gB.fillStyle = '#888888'; gB.fillRect(0, 0, S, S);
+
+      // 1. 浅灰透水砖/花岗岩板错缝网格 + 单砖轻微色差 + 微倒角立体感
+      for(let row = 0; row < 8; row++){
+        const y0 = row * cell;
+        const off = (row % 2) * (cell >> 1);
+        for(let col = -1; col < 9; col++){
+          const x0 = col * cell + off;
+          const wrapCol = ((col % 8) + 8) % 8;
+          const tint = (swHash(wrapCol + 3, row + 7) - 0.5) * 18;
+          const warm = (swHash(wrapCol + 19, row + 23) - 0.5) * 6;
+          const r = Math.max(176, Math.min(240, Math.round(216 + tint + warm)));
+          const g = Math.max(178, Math.min(242, Math.round(219 + tint)));
+          const b = Math.max(180, Math.min(245, Math.round(222 + tint - warm * 0.5)));
+          gD.fillStyle = `rgb(${r},${g},${b})`;
+          gD.fillRect(x0 + 1, y0 + 1, cell - 2, cell - 2);
+          // 左上微亮倒角边
+          gD.fillStyle = 'rgba(250,252,255,0.26)';
+          gD.fillRect(x0 + 1, y0 + 1, cell - 2, 1.5);
+          gD.fillRect(x0 + 1, y0 + 1, 1.5, cell - 2);
+          // 砖面高度
+          const bv = Math.round(142 + tint * 0.8);
+          gB.fillStyle = `rgb(${bv},${bv},${bv})`;
+          gB.fillRect(x0 + 1, y0 + 1, cell - 2, cell - 2);
+          // 砖缝凹槽
+          gD.strokeStyle = 'rgba(92,98,105,0.58)';
+          gD.lineWidth = 1.6;
+          gD.strokeRect(x0 + 0.5, y0 + 0.5, cell - 1, cell - 1);
+          gB.strokeStyle = 'rgb(54,54,54)';
+          gB.lineWidth = 2.0;
+          gB.strokeRect(x0 + 0.5, y0 + 0.5, cell - 1, cell - 1);
+        }
+      }
+
+      // 2. 透水砖/花岗岩细颗粒矿物噪点
+      for(let i = 0; i < 2400; i++){
+        const px = (i * 73 + (i % 13) * 19) % S;
+        const py = (i * 137 + (i % 11) * 23) % S;
+        const dark = (i % 3 === 0);
+        gD.fillStyle = dark ? 'rgba(84,90,96,0.16)' : 'rgba(246,248,250,0.16)';
+        gD.fillRect(px, py, 1.5, 1.5);
+        gB.fillStyle = dark ? 'rgba(96,96,96,0.22)' : 'rgba(182,182,182,0.22)';
+        gB.fillRect(px, py, 1.5, 1.5);
+      }
+
+      // 3. 主干道人行道边缘盲道黄色条带（位于靠路缘侧 u=0.75..0.875，宽 ~0.35m，纯纹理零新增几何）
+      if(withTactile){
+        const tx = 192, tw = 32;
+        for(let row = 0; row < 8; row++){
+          const y0 = row * cell;
+          const dt = (swHash(row + 41, 13) - 0.5) * 10;
+          gD.fillStyle = `rgb(${Math.round(212 + dt)},${Math.round(172 + dt * 0.8)},${Math.round(62 + dt * 0.4)})`;
+          gD.fillRect(tx + 1, y0 + 1, tw - 2, cell - 2);
+          gB.fillStyle = 'rgb(148,148,148)';
+          gB.fillRect(tx + 1, y0 + 1, tw - 2, cell - 2);
+          // 4 条纵向行进盲道凸棱
+          for(let rb = 0; rb < 4; rb++){
+            const rx0 = tx + 4 + rb * 7;
+            gD.fillStyle = 'rgba(242,208,96,0.88)';
+            gD.fillRect(rx0, y0 + 2, 3, cell - 4);
+            gD.fillStyle = 'rgba(142,110,30,0.62)';
+            gD.fillRect(rx0 + 3, y0 + 2, 1.4, cell - 4);
+            gB.fillStyle = 'rgb(228,228,228)';
+            gB.fillRect(rx0, y0 + 2, 3.2, cell - 4);
+          }
+          // 盲道砖横向接缝
+          gD.fillStyle = 'rgba(116,92,28,0.55)';
+          gD.fillRect(tx, y0, tw, 1.5);
+          gB.fillStyle = 'rgb(52,52,52)';
+          gB.fillRect(tx, y0, tw, 2);
+        }
+        // 盲道条带左右收边暗缝
+        gD.fillStyle = 'rgba(82,86,90,0.72)';
+        gD.fillRect(tx - 0.8, 0, 1.6, S);
+        gD.fillRect(tx + tw - 0.8, 0, 1.6, S);
+        gB.fillStyle = 'rgb(48,48,48)';
+        gB.fillRect(tx - 1, 0, 2, S);
+        gB.fillRect(tx + tw - 1, 0, 2, S);
+      }
+
+      const map = new THREE.CanvasTexture(cD);
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.repeat.set(rx, ry);
+      map.encoding = THREE.sRGBEncoding;
+      map.anisotropy = MAX_ANISO;
+      map.needsUpdate = true;
+
+      const bumpMap = new THREE.CanvasTexture(cB);
+      bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+      bumpMap.repeat.set(rx, ry);
+      bumpMap.anisotropy = MAX_ANISO;
+      bumpMap.needsUpdate = true;
+
+      return { map, bumpMap };
+    };
+
+    const swMainTex   = makeSidewalkTexSet(true,  1, 3.4);
+    const swBranchTex = makeSidewalkTexSet(false, 1, 3.4);
+    const fpMap = swBranchTex.map.clone();
+    fpMap.wrapS = fpMap.wrapT = THREE.RepeatWrapping;
+    fpMap.repeat.set(1, 1);
+    fpMap.encoding = THREE.sRGBEncoding;
+    fpMap.anisotropy = MAX_ANISO;
+    fpMap.needsUpdate = true;
+    const fpBump = swBranchTex.bumpMap.clone();
+    fpBump.wrapS = fpBump.wrapT = THREE.RepeatWrapping;
+    fpBump.repeat.set(1, 1);
+    fpBump.anisotropy = MAX_ANISO;
+    fpBump.needsUpdate = true;
+
+    const paveBaseCol = new THREE.Color(0xdadede).convertSRGBToLinear();
+    const curbBaseCol = new THREE.Color(0x5c636b).convertSRGBToLinear();
+
+    matCurbPave = new THREE.MeshStandardMaterial({
+      color: curbBaseCol,
+      roughness: 0.84,
+      metalness: 0.04,
+      envMapIntensity: 0.50
+    });
+    matSidewalkMainPave = new THREE.MeshStandardMaterial({
+      color: paveBaseCol.clone(),
+      map: swMainTex.map,
+      bumpMap: swMainTex.bumpMap,
+      bumpScale: 0.028,
+      roughness: 0.86,
+      metalness: 0.02,
+      envMapIntensity: 0.52,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
+    });
+    matSidewalkBranchPave = new THREE.MeshStandardMaterial({
+      color: paveBaseCol.clone(),
+      map: swBranchTex.map,
+      bumpMap: swBranchTex.bumpMap,
+      bumpScale: 0.028,
+      roughness: 0.86,
+      metalness: 0.02,
+      envMapIntensity: 0.52,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
+    });
+    matFootpathPave = new THREE.MeshStandardMaterial({
+      color: paveBaseCol.clone(),
+      map: fpMap,
+      bumpMap: fpBump,
+      bumpScale: 0.028,
+      roughness: 0.86,
+      metalness: 0.02,
+      envMapIntensity: 0.52,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
+    });
+    // 园林/环湖/院际步道长度差异极大，用世界坐标 XZ 按米比例平铺（1 瓦片 = 2.78m），彻底杜绝拉伸
+    try {
+      matFootpathPave.customProgramCacheKey = function(){ return 'campus_footpath_worlduv_v1'; };
+      matFootpathPave.onBeforeCompile = function(shader){
+        shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+          #if defined( USE_MAP ) || defined( USE_BUMPMAP )
+            {
+              vec4 pvWPos = vec4( transformed, 1.0 );
+              #ifdef USE_INSTANCING
+                pvWPos = instanceMatrix * pvWPos;
+              #endif
+              pvWPos = modelMatrix * pvWPos;
+              vUv = pvWPos.xz * 0.36;
+            }
+          #endif
+        `);
+      };
+      matFootpathPave.needsUpdate = true;
+    } catch(uvErr){
+      console.warn('[CampusHD] 步道世界坐标 UV 注入失败，回退常规平铺:', uvErr);
+      fpMap.repeat.set(2, 6);
+      fpBump.repeat.set(2, 6);
+    }
+
+    SIDEWALK_PAVING_SYSTEM = {
+      setSnowMode: function(isSnow){
+        const paveMats = [matSidewalkMainPave, matSidewalkBranchPave, matFootpathPave];
+        for(let i = 0; i < paveMats.length; i++){
+          const m = paveMats[i];
+          if(!m) continue;
+          if(isSnow){
+            m.color.setHex(0xf4f9ff).convertSRGBToLinear();
+            if(m.emissive) m.emissive.setHex(0x283a4d).convertSRGBToLinear();
+            m.emissiveIntensity = 0.24;
+            m.roughness = 0.93;
+            if(m.bumpScale !== undefined) m.bumpScale = 0.016;
+            m.envMapIntensity = 0.36;
+          } else {
+            m.color.setHex(0xdadede).convertSRGBToLinear();
+            if(m.emissive) m.emissive.setHex(0x000000);
+            m.emissiveIntensity = 0.0;
+            m.roughness = 0.86;
+            if(m.bumpScale !== undefined) m.bumpScale = 0.028;
+            m.envMapIntensity = 0.52;
+          }
+        }
+        if(matCurbPave){
+          if(isSnow){
+            matCurbPave.color.setHex(0x90a0b0).convertSRGBToLinear();
+            matCurbPave.roughness = 0.92;
+            matCurbPave.envMapIntensity = 0.36;
+          } else {
+            matCurbPave.color.setHex(0x5c636b).convertSRGBToLinear();
+            matCurbPave.roughness = 0.84;
+            matCurbPave.envMapIntensity = 0.50;
+          }
+        }
+      }
+    };
+  } catch(err){
+    console.warn('[CampusHD] 人行道铺装纹理初始化失败，已降级回退基础材质:', err);
+    matCurbPave = null;
+    matSidewalkMainPave = null;
+    matSidewalkBranchPave = null;
+    matFootpathPave = null;
+    SIDEWALK_PAVING_SYSTEM = null;
+  }
+
   const boxMats = {
     yellowLine: new THREE.MeshBasicMaterial({color:0xe6be46, transparent:true, opacity:0.88, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2}),
     whiteLine:  new THREE.MeshBasicMaterial({color:0xe8ecee, transparent:true, opacity:0.88, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2}),
     bumpDark:   new THREE.MeshLambertMaterial({color:0x2b2f33}),
     bumpYel:    new THREE.MeshLambertMaterial({color:0xf0bd28}),
-    curb:       new THREE.MeshLambertMaterial({color:0xc9cac5}),
-    sidewalk:   new THREE.MeshLambertMaterial({color:0xd8cec2, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1}),
-    footpath:   new THREE.MeshLambertMaterial({color:0xdcd5c7, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1}),
+    curb:       matCurbPave || new THREE.MeshLambertMaterial({color:0x5c636b}),
+    sidewalkMain: matSidewalkMainPave || new THREE.MeshLambertMaterial({color:0xd8cec2, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1}),
+    sidewalk:   matSidewalkBranchPave || new THREE.MeshLambertMaterial({color:0xd8cec2, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1}),
+    footpath:   matFootpathPave || new THREE.MeshLambertMaterial({color:0xdcd5c7, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1}),
     jogTrack:   new THREE.MeshLambertMaterial({color:0xc26c56, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1}),
     embank:     new THREE.MeshLambertMaterial({color:0x8a877f}),
     coping:     new THREE.MeshLambertMaterial({color:0xd2cfc7}),
@@ -8529,7 +8772,7 @@ function buildCampusLandscapeGroup(){
               const sx = mx + nx * side * (half + 1.15);
               const sz = mz + nz * side * (half + 1.15);
               if(!inAnyWater(sx, sz) && !inAnyB(sx, sz, 0.3)){
-                boxes.add('sidewalk', sx, 0.105, sz, 1.85, 0.06, step + 0.08, ang);
+                boxes.add(isMain ? 'sidewalkMain' : 'sidewalk', sx, 0.105, sz, 1.85, 0.06, step + 0.08, side === 1 ? ang : ang + Math.PI);
               }
             });
           }
@@ -16604,6 +16847,7 @@ function applySnowMode(isSnow){
     }
   }
   if(ROAD_DRAINAGE_SYSTEM && ROAD_DRAINAGE_SYSTEM.setSnowMode) ROAD_DRAINAGE_SYSTEM.setSnowMode(isSnow);
+  if(SIDEWALK_PAVING_SYSTEM && SIDEWALK_PAVING_SYSTEM.setSnowMode) SIDEWALK_PAVING_SYSTEM.setSnowMode(isSnow);
 }
 function applyLightingMood(idx, immediate){
   const prevIdx = curLightIdx;
