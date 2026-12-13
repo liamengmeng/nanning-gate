@@ -79,6 +79,30 @@
     touch-action:none;}
   #stickNub{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;
     border-radius:50%;background:rgba(255,255,255,.55);}
+
+  /* ---------- PERF-PASS: 左上角 FPS 显示 + 三档画质切换 + 自动降档提示 ---------- */
+  #perfHud{position:fixed;top:66px;left:16px;z-index:9;display:flex;align-items:center;gap:6px;
+    padding:3px 8px;border-radius:12px;background:rgba(12,22,34,.58);
+    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+    border:1px solid rgba(255,255,255,.16);color:#e8f2f8;font-size:11px;line-height:1.2;
+    box-shadow:0 2px 8px rgba(0,0,0,.22);}
+  #perfFps{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;
+    letter-spacing:.2px;min-width:106px;white-space:nowrap;color:#8ef0a8;pointer-events:none;}
+  #perfFps.mid{color:#ffd66b;}
+  #perfFps.low{color:#ff8474;}
+  #perfQual{display:flex;align-items:center;gap:2px;background:rgba(255,255,255,.08);
+    padding:2px;border-radius:9px;}
+  #perfQual button{padding:2px 7px;border:none;border-radius:7px;cursor:pointer;
+    background:transparent;color:rgba(255,255,255,.78);font-size:11px;line-height:1.3;
+    transition:background .15s,color .15s;}
+  #perfQual button:hover{background:rgba(255,255,255,.16);color:#fff;}
+  #perfQual button.active{background:#e2b548;color:#142838;font-weight:700;}
+  #perfToast{position:fixed;top:16px;left:50%;transform:translateX(-50%) translateY(-10px);z-index:12;
+    padding:7px 16px;border-radius:16px;background:rgba(18,32,48,.86);color:#fff6dc;
+    border:1px solid rgba(242,196,86,.48);font-size:12px;letter-spacing:.5px;
+    box-shadow:0 4px 16px rgba(0,0,0,.35);pointer-events:none;opacity:0;
+    transition:opacity .28s ease,transform .28s ease;}
+  #perfToast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 </style>
 </head>
 <body>
@@ -88,6 +112,17 @@
   <h1>南宁学院 · 全校园漫游</h1>
   <p>南大门 — 厚德广场 — 不孤湖 — 图书馆 · Three.js 实景版</p>
 </div>
+
+<!-- PERF-PASS: 左上角实时 FPS/帧时间 + 三档画质按钮 + 自动降档提示 -->
+<div id="perfHud" title="实时帧率与帧时间 · 一键切换画质档位">
+  <span id="perfFps">-- FPS · -- ms</span>
+  <div id="perfQual" role="group" aria-label="画质档位">
+    <button type="button" data-q="low" title="流畅档：关倒影/关辉光/像素比1/阴影1024">流畅</button>
+    <button type="button" data-q="medium" class="active" title="均衡档（默认）：像素比上限1.5/阴影2048/倒影半分辨率/辉光开">均衡</button>
+    <button type="button" data-q="high" title="极致档：全特效拉满/像素比上限2/阴影4096">极致</button>
+  </div>
+</div>
+<div id="perfToast" aria-live="polite"></div>
 
 <div id="views"></div>
 
@@ -125,6 +160,7 @@
 <div id="stick"><div id="stickNub"></div></div>
 
 <script src="lib/three.min.js"></script>
+<script src="lib/lowpoly_tree_data.js"></script>
 <script>
 (function(){
 'use strict';
@@ -2206,7 +2242,7 @@ function buildAxisZoneGroup(){
     const fMesh = new THREE.Mesh(fGeo, fMat);
     fMesh.position.set(px + fd.fw/2 + 0.10, 1.66 + fd.h - fd.fh/2 - 0.32, baseZ);
     g.add(fMesh);
-    ANIM_FLAGS.push({geo:fGeo, fw:fd.fw, phase:fd.phase});
+    ANIM_FLAGS.push({geo:fGeo, mesh:fMesh, fw:fd.fw, phase:fd.phase}); /* PERF-PASS: 保存 mesh 引用供 GPU 化 */
   });
 
   // 升旗台正后方：黄绿双层造型花坛（对照实景 06 标志性黄绿分隔带）
@@ -4087,30 +4123,101 @@ function meshToThree(m, parent){
 /* ============================================================
    Three.js 场景搭建
    ============================================================ */
+/* === PERF-PASS: 三档画质预设（默认「均衡」）、按需阴影、关闭对数深度缓冲以恢复硬件 Early-Z === */
+const PERF_PRESETS = {
+  low: {
+    key: 'low', label: '流畅',
+    pixelRatioMax: 1.0,
+    shadowSize: 1024,
+    reflection: false,
+    reflScale: 0.35,
+    reflInterval: 0,
+    bloom: false,
+    postScale: 0.85,
+    bloomScale: 0.50,
+    msaa: 0,
+    shadowMoveThresh: 3.0,
+    shadowFrameCooldown: 4,
+    birdStep: 3,
+    lodMul: 0.55,
+    treeShadow: 'none'
+  },
+  medium: {
+    key: 'medium', label: '均衡',
+    pixelRatioMax: 1.5,
+    shadowSize: 2048,
+    reflection: true,
+    reflScale: 0.50,
+    reflInterval: 2,
+    bloom: true,
+    postScale: 0.90,
+    bloomScale: 0.75,
+    msaa: 2,
+    shadowMoveThresh: 2.0,
+    shadowFrameCooldown: 3,
+    birdStep: 2,
+    lodMul: 1.0,
+    treeShadow: 'both'
+  },
+  high: {
+    key: 'high', label: '极致',
+    pixelRatioMax: 2.0,
+    shadowSize: 4096,
+    reflection: true,
+    reflScale: 0.50,
+    reflInterval: 2,
+    bloom: true,
+    postScale: 1.0,
+    bloomScale: 1.0,
+    msaa: 4,
+    shadowMoveThresh: 0.75,
+    shadowFrameCooldown: 2,
+    birdStep: 1,
+    lodMul: 1.85,
+    treeShadow: 'both'
+  }
+};
+const PERF_TREE_INSTANCES = [];
+const PERF_STATE = {
+  tier: 'medium',
+  preset: PERF_PRESETS.medium,
+  frameIdx: 0,
+  shadowDirty: true,
+  lastShadowX: 1e9,
+  lastShadowZ: 1e9,
+  lastShadowFrame: -999,
+  reflDirty: true,
+  lodDirty: true
+};
+function markShadowDirty(){ PERF_STATE.shadowDirty = true; }
+function markReflDirty(){ PERF_STATE.reflDirty = true; }
+
 /* === HD-UPGRADE START: 黄昏光照、ACESFilmic+sRGB、高质量阴影、大气渐变天空穹顶+太阳光晕、HDR PMREM 环境反射与湖面增强 === */
-/* 启用对数深度缓冲 (logarithmicDepthBuffer) + 合理近裁面 near=0.5，从根源彻底消除大场景移动闪烁（Z-fighting） */
+/* PERF-PASS: 关闭 logarithmicDepthBuffer 以恢复 GPU 硬件 Early-Z / Hi-Z 深度剔除（通过动态 near 0.65~5.0 + far=3800 + 全校分层 polygonOffset 消除闪烁） */
 const SKY = 0x1e1d32;
 const renderer = new THREE.WebGLRenderer({
-  canvas:document.getElementById('gl'), antialias:true, logarithmicDepthBuffer:true, powerPreference:'high-performance'
+  canvas:document.getElementById('gl'), antialias:true, logarithmicDepthBuffer:false, powerPreference:'high-performance'
 });
-/* === DETAIL-PASS-2: 解除移动端降载，桌面 RTX 4060 全画质拉满（像素比上限2 / 阴影贴图4096 / 16x各向异性） === */
 const HD_IS_MOBILE = false;
-renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, PERF_STATE.preset.pixelRatioMax));
 renderer.setSize(window.innerWidth, window.innerHeight);
-/* ---- 电影级 ACES Filmic 色调映射 + sRGB 色彩管线 + 高分辨率 PCFSoft 柔和太阳阴影 ---- */
+/* ---- 电影级 ACES Filmic 色调映射 + sRGB 色彩管线 + 按需更新 PCFSoft 柔和太阳阴影 ---- */
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const MAX_ANISO = Math.min(16, (renderer.capabilities && renderer.capabilities.getMaxAnisotropy) ? renderer.capabilities.getMaxAnisotropy() : 8);
-const SHADOW_MAP_SIZE = (renderer.capabilities && renderer.capabilities.maxTextureSize >= 4096) ? 4096 : 2048;
+renderer.shadowMap.autoUpdate = false; /* PERF-PASS: 仅在相机移动超阈值或太阳/画质变化时重绘阴影贴图 */
+renderer.shadowMap.needsUpdate = true;
+const MAX_ANISO = Math.min(8, (renderer.capabilities && renderer.capabilities.getMaxAnisotropy) ? renderer.capabilities.getMaxAnisotropy() : 8);
+const MAX_GPU_SHADOW = (renderer.capabilities && renderer.capabilities.maxTextureSize >= 4096) ? 4096 : 2048;
+let SHADOW_MAP_SIZE = Math.min(PERF_STATE.preset.shadowSize, MAX_GPU_SHADOW);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(SKY);
 scene.fog = new THREE.FogExp2(0x6e4752, 0.00056);
 
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth/window.innerHeight, 0.5, 4500);
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth/window.innerHeight, 0.65, 3800);
 camera.rotation.order = 'YXZ';
 
 /* 三光源黄昏大气物理光照系统：暮蓝/暖地半球光 + 低角度金色落日方向光 + 暖橘反光补光 */
@@ -4251,10 +4358,10 @@ const HD_SKY_FRAG = `
   }
 `;
 const skyDome = (function buildAtmosphericSkyDome(){
-  const geo = new THREE.SphereGeometry(3600, 48, 28);
+  const geo = new THREE.SphereGeometry(3400, 40, 24); /* PERF-PASS: 适配 far=3800 且关闭 USE_LOG_DEPTH */
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: true,
-    defines: { USE_LOG_DEPTH: 1, APPLY_TONEMAP: 1 },
+    defines: { APPLY_TONEMAP: 1 },
     uniforms: SKY_UNIFORMS,
     vertexShader: HD_SKY_VERT,
     fragmentShader: HD_SKY_FRAG
@@ -7811,15 +7918,20 @@ function buildCampusLandscapeGroup(){
       add(k, x, y, z, sx, sy, sz, ry, rx, rz){
         buckets[k].push([x, y, z, sx, sy, sz, ry||0, rx||0, rz||0]);
       },
+      count(k){
+        return buckets[k] ? buckets[k].length : 0;
+      },
       flush(parent){
         const mtx = new THREE.Matrix4(), pos = new THREE.Vector3();
         const quat = new THREE.Quaternion(), eul = new THREE.Euler();
         const scl = new THREE.Vector3();
+        const out = {};
         Object.keys(buckets).forEach(k => {
           const list = buckets[k];
           if(!list.length) return;
           const im = new THREE.InstancedMesh(geo, matMap[k], list.length);
           im.frustumCulled = false;
+          im.userData.perfBucketKey = k; /* PERF-PASS */
           for(let i = 0; i < list.length; i++){
             const b = list[i];
             pos.set(b[0], b[1], b[2]);
@@ -7831,7 +7943,9 @@ function buildCampusLandscapeGroup(){
           }
           im.instanceMatrix.needsUpdate = true;
           parent.add(im);
+          out[k] = im;
         });
+        return out;
       }
     };
   }
@@ -8649,7 +8763,90 @@ function buildCampusLandscapeGroup(){
     flwBush:  leafMat(makeLeafTex(['#2b6422','#3f8430'], ['#eb4b88','#ffd230','#ff6642','#ffffff'], 'tree'))
   };
   const matWillowCurtain = leafMat(makeLeafTex(['#5a9436','#74b246','#92cc5a'], null, 'willow'));
-  const matPalmFrond     = leafMat(makeLeafTex(['#3d7e2a','#549c36','#6fb442'], null, 'palm'));
+  /* ---- 加载 Blender 低模树（香樟型宽冠乔木低模 FBX + 0004/0010/0012 真叶贴图，InstancedMesh 合批！） ---- */
+  function loadEmbeddedTex(dataUrl, tintRgb){
+    const ph = document.createElement('canvas');
+    ph.width = 1; ph.height = 1;
+    const tex = new THREE.Texture(ph);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.anisotropy = MAX_ANISO;
+    const img = new Image();
+    img.onload = function(){
+      if(tintRgb){
+        // 保留原始高精叶片剪影与明暗层次，干净染色为桃花粉 / 风铃木金 / 木棉红！
+        const cv = document.createElement('canvas');
+        cv.width = img.width || 512; cv.height = img.height || 128;
+        const c = cv.getContext('2d');
+        c.drawImage(img, 0, 0, cv.width, cv.height);
+        try {
+          const id = c.getImageData(0, 0, cv.width, cv.height);
+          const d = id.data;
+          const tr = tintRgb[0], tg = tintRgb[1], tb = tintRgb[2];
+          for(let i = 0; i < d.length; i += 4){
+            if(d[i+3] < 20) continue;
+            const lum = (d[i]*0.30 + d[i+1]*0.58 + d[i+2]*0.12) / 255;
+            const boost = 0.52 + lum * 0.92;
+            d[i]   = Math.min(255, Math.round(tr * boost));
+            d[i+1] = Math.min(255, Math.round(tg * boost));
+            d[i+2] = Math.min(255, Math.round(tb * boost));
+          }
+          c.putImageData(id, 0, 0);
+          tex.image = cv;
+        } catch(e){ tex.image = img; }
+      } else {
+        tex.image = img;
+      }
+      tex.needsUpdate = true;
+    };
+    img.src = dataUrl;
+    return tex;
+  }
+
+  let fbxTrunkBatch = null, fbxLeafBatch = null;
+  const fbxTierCounts = {
+    trunk: { low: 0, medium: 0, high: 0 },
+    camphorDark: { low: 0, medium: 0, high: 0 },
+    camphorBright: { low: 0, medium: 0, high: 0 },
+    blossomPink: { low: 0, medium: 0, high: 0 },
+    blossomYellow: { low: 0, medium: 0, high: 0 },
+    blossomRed: { low: 0, medium: 0, high: 0 },
+    w: { low: 0, medium: 0, high: 0 }
+  };
+  const HAS_FBX_TREE = !!(typeof window !== 'undefined' && window.LOWPOLY_TREE_DATA && window.LOWPOLY_TREE_DATA.trunkPos);
+  if(HAS_FBX_TREE){
+    const TD = window.LOWPOLY_TREE_DATA;
+    const fbxTrunkGeo = new THREE.BufferGeometry();
+    fbxTrunkGeo.setAttribute('position', new THREE.Float32BufferAttribute(TD.trunkPos, 3));
+    fbxTrunkGeo.setAttribute('normal',   new THREE.Float32BufferAttribute(TD.trunkNorm, 3));
+    // 为 Blender 分叉树干生成柱面 UV，使树皮纹理自然贴合并兼容 PBR 材质！
+    const tUv = new Float32Array((TD.trunkPos.length / 3) * 2);
+    for(let i = 0, j = 0; i < TD.trunkPos.length; i += 3, j += 2){
+      tUv[j]   = Math.atan2(TD.trunkPos[i], TD.trunkPos[i+2]) / (Math.PI * 2) + 0.5;
+      tUv[j+1] = TD.trunkPos[i+1] * 2.4;
+    }
+    fbxTrunkGeo.setAttribute('uv', new THREE.BufferAttribute(tUv, 2));
+    const fbxLeafGeo = new THREE.BufferGeometry();
+    fbxLeafGeo.setAttribute('position', new THREE.Float32BufferAttribute(TD.leafPos, 3));
+    fbxLeafGeo.setAttribute('normal',   new THREE.Float32BufferAttribute(TD.leafNorm, 3));
+    fbxLeafGeo.setAttribute('uv',       new THREE.Float32BufferAttribute(TD.leafUv, 2));
+
+    const fbxLeafMat = (tex) => new THREE.MeshLambertMaterial({
+      map: tex, alphaTest: 0.38, side: THREE.DoubleSide
+    });
+    const matFbxTrunk = new THREE.MeshLambertMaterial({ color: 0xe6d6c4, map: texBark });
+    fbxTrunkBatch = createRotBatcher(fbxTrunkGeo, { trunk: matFbxTrunk });
+    fbxLeafBatch  = createRotBatcher(fbxLeafGeo, {
+      camphorDark:   fbxLeafMat(loadEmbeddedTex(TD.texLeaf04, null)),
+      camphorBright: fbxLeafMat(loadEmbeddedTex(TD.texLeaf10, null)),
+      blossomPink:   fbxLeafMat(loadEmbeddedTex(TD.texLeaf04, [242, 134, 178])),
+      blossomYellow: fbxLeafMat(loadEmbeddedTex(TD.texLeaf10, [248, 206, 46])),
+      blossomRed:    fbxLeafMat(loadEmbeddedTex(TD.texLeaf04, [232, 74, 52]))
+    });
+  }
+  // 棕榈树叶升级为低模树包内的真实羽状棕榈贴图 0012.png！
+  const matPalmFrond = HAS_FBX_TREE
+    ? new THREE.MeshLambertMaterial({ map: loadEmbeddedTex(window.LOWPOLY_TREE_DATA.texPalm12, null), alphaTest: 0.35, side: THREE.DoubleSide })
+    : leafMat(makeLeafTex(['#3d7e2a','#549c36','#6fb442'], null, 'palm'));
   const matGrassBlade    = leafMat(makeGrassBladeTex(false));
   const matGrassFlower   = leafMat(makeGrassBladeTex(true));
   const matSoil          = new THREE.MeshLambertMaterial({map:texSoil});
@@ -8793,20 +8990,38 @@ function buildCampusLandscapeGroup(){
       return false;
     }
 
-    // 渲染单棵精细真叶乔木：树根盘基 + 刷白下干 + 粗糙树皮上干 + 4 根真实外展主树枝 + 12 簇交叉真树叶/花团！
-    function emitFineTree(x, z, h, species, yOverride, idx){
+    // 渲染单棵乔木：优先采用 Blender 低模香樟宽冠乔木（310面分叉真树干 + 156面实拍叶贴图树冠），按画质档位排序 InstancedMesh 合批！
+    const fbxTreeSpecs = [];
+    function emitFineTree(x, z, h, species, yOverride, idx, minTier){
       const yBase = (yOverride !== undefined && yOverride > 0) ? yOverride : getSouthwestHillY(x, z);
       const ang0 = (idx * 2.39996) % (Math.PI * 2); // 黄金角自然错开每棵树朝向
 
       if(species === 'palm'){
-        // 热带大王椰子：高耸环纹树干 + 9 片弧形羽状真叶！
+        // 热带大王椰子：高耸环纹树干 + 9 片来自低模树包 0012.png 的真实羽状棕榈叶！
         const trH = h * 0.82;
         barkBatch.add('palm', x, yBase + trH/2, z, 0.56, trH, 0.56, ang0);
         for(let k = 0; k < 9; k++){
           const a = ang0 + (k/9)*Math.PI*2;
-          const sc = 0.85 + (k%3)*0.12;
+          const sc = 0.92 + (k%3)*0.14;
           palmBatch.add('p', x, yBase + trH - 0.1, z, sc, sc, sc, a, (k%2)*0.12, 0);
         }
+        return;
+      }
+
+      if(HAS_FBX_TREE && fbxTrunkBatch && fbxLeafBatch){
+        // 按真实比例缩放 Blender 低模树（原高 11m，归一化后按目标树高 h 缩放，冠幅自然起伏 ±10%！）
+        const crownRatio = (species === 'pink' ? 0.64 : species === 'kapok' ? 0.68 : 0.72) * (0.90 + ((idx * 17) % 21) * 0.01);
+        const sx = h * crownRatio;
+        const sy = h * (0.95 + ((idx * 13) % 11) * 0.012);
+        const sz = sx * (0.94 + ((idx * 7) % 13) * 0.01);
+        const leafKey = species === 'pink'   ? 'blossomPink'
+                      : species === 'yellow' ? 'blossomYellow'
+                      : species === 'kapok'  ? 'blossomRed'
+                      : (idx % 2 === 0 ? 'camphorDark' : 'camphorBright');
+        fbxTreeSpecs.push({
+          x, z, h, species, yBase, sx, sy, sz, ang0, leafKey,
+          minTier: minTier || 0
+        });
         return;
       }
 
@@ -8869,22 +9084,22 @@ function buildCampusLandscapeGroup(){
       }
     }
 
-    // 6a. 先渲染全校各专属精修区汇总进来的全部名木/花树（图书馆、厚德广场、不孤湖、体育馆、卧龙岗、行政楼、教学楼中庭！）
+    // 6a. 先渲染全校各专属精修区汇总进来的全部名木/花树（图书馆、厚德广场、不孤湖、体育馆、卧龙岗、行政楼、教学楼中庭！全画质档位保留）
     FINE_TREE_QUEUE.forEach((tr, idx) => {
       placed.push([tr.x, tr.z]);
-      emitFineTree(tr.x, tr.z, tr.h, tr.kind, tr.y0, idx);
+      emitFineTree(tr.x, tr.z, tr.h, tr.kind, tr.y0, idx, 0);
     });
 
-    function addCampusTree(x, z, h, species, skipExclusion){
+    function addCampusTree(x, z, h, species, skipExclusion, minTier){
       if(!skipExclusion && inHeroExclusion(x, z)) return false;
       if(inAnyWater(x, z) || inAnyB(x, z, 2.2) || nearRoad(x, z, 1.5)) return false;
       if(tooClose(x, z, 5.2)) return false;
       placed.push([x, z]);
-      emitFineTree(x, z, h, species, 0, placed.length);
+      emitFineTree(x, z, h, species, 0, placed.length, minTier || 0);
       return true;
     }
 
-    // 6b. 全校 12 条道路整齐行道树
+    // 6b. 全校 12 条道路整齐行道树（流畅档保留 2/3 均匀间距，均衡/极致档 100% 保留）
     const roadList = ['guigu','nanhu','youlin','wuhuan','beihu','fuwendadao','fengqi','xihuan','liangcun','donghuan','xixiLane','nanhuEast'];
     roadList.forEach(k => {
       const rd = ROADS[k]; if(!rd) return;
@@ -8899,8 +9114,10 @@ function buildCampusLandscapeGroup(){
           const t = (s + 0.5) / n, cx = ax + (bx - ax)*t, cz = az + (bz - az)*t;
           const spL = (k==='guigu' && s%5===0) ? 'palm' : ((s+i)%7===0 ? 'yellow' : ((s+i)%9===0 ? 'pink' : 'green'));
           const spR = (k==='fuwendadao' && s%6===0) ? 'kapok' : ((s+i)%8===0 ? 'pink' : 'green');
-          addCampusTree(cx - dz*half, cz + dx*half, 8.6 + ((s+i)%3)*1.1, spL, false);
-          addCampusTree(cx + dz*half, cz - dx*half, 8.8 + ((s+i+1)%3)*1.1, spR, false);
+          const tierL = ((s + i) % 3 === 2) ? 1 : 0;
+          const tierR = ((s + i + 1) % 3 === 2) ? 1 : 0;
+          addCampusTree(cx - dz*half, cz + dx*half, 8.6 + ((s+i)%3)*1.1, spL, false, tierL);
+          addCampusTree(cx + dz*half, cz - dx*half, 8.8 + ((s+i+1)%3)*1.1, spR, false, tierR);
         }
       }
     });
@@ -8924,18 +9141,19 @@ function buildCampusLandscapeGroup(){
         const n = Math.max(1, Math.floor(len / wb.step));
         for(let c = 0; c < n; c++){
           const t = (c + 0.5)/n;
-          addCampusTree(p[0] + dx*t + nx*3.8, p[1] + dz*t + nz*3.8, 8.8 + ((i+c)%3)*1.2, wb.sp[(i+c)%wb.sp.length], true);
+          const wTier = ((i + c) % 3 === 2) ? 1 : 0;
+          addCampusTree(p[0] + dx*t + nx*3.8, p[1] + dz*t + nz*3.8, 8.8 + ((i+c)%3)*1.2, wb.sp[(i+c)%wb.sp.length], true, wTier);
         }
       }
     });
     for(let py = 785; py <= 1025; py += 26){
-      addCampusTree(WX(544), WZ(py), 8.6 + (py%3)*0.9, py%78===0 ? 'yellow' : 'green', true);
+      addCampusTree(WX(544), WZ(py), 8.6 + (py%3)*0.9, py%78===0 ? 'yellow' : 'green', true, 0);
     }
     [[1254,188,'willow'],[1276,188,'pink'],[1255,200,'green'],[1276,199,'willow']].forEach(pt => {
-      addCampusTree(WX(pt[0]), WZ(pt[1]), 8.5, pt[2], true);
+      addCampusTree(WX(pt[0]), WZ(pt[1]), 8.5, pt[2], true, 0);
     });
 
-    // 6d. 西南小山坡密林 + 全校绿地生态林
+    // 6d. 西南小山坡密林 + 全校绿地生态林（流畅档 45%，均衡档 80%，极致档 100%）
     let seed = 20261210;
     function rnd(){ seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
     for(let i = 0; i < 95; i++){
@@ -8944,7 +9162,9 @@ function buildCampusLandscapeGroup(){
       if(Math.hypot(x - WX(236), z - WZ(1262)) < 9.5) continue;
       const r0 = rnd();
       const sp = r0 < 0.12 ? 'yellow' : (r0 < 0.22 ? 'pink' : (r0 < 0.28 ? 'kapok' : 'green'));
-      addCampusTree(x, z, 7.4 + rnd()*4.8, sp, true);
+      const rT = rnd();
+      const tTier = rT < 0.45 ? 0 : (rT < 0.80 ? 1 : 2);
+      addCampusTree(x, z, 7.4 + rnd()*4.8, sp, true, tTier);
     }
     let extra = 0, tries = 0;
     while(extra < 340 && tries < 4200){
@@ -8954,7 +9174,38 @@ function buildCampusLandscapeGroup(){
       if(nearRoad(x, z, 3.8)) continue;
       const r0 = rnd();
       const sp = r0 < 0.10 ? 'yellow' : (r0 < 0.19 ? 'pink' : (r0 < 0.23 ? 'kapok' : 'green'));
-      if(addCampusTree(x, z, 7.2 + rnd()*4.8, sp, false)) extra++;
+      const rT = rnd();
+      const tTier = rT < 0.45 ? 0 : (rT < 0.80 ? 1 : 2);
+      if(addCampusTree(x, z, 7.2 + rnd()*4.8, sp, false, tTier)) extra++;
+    }
+
+    // 按画质档位顺序（0:流畅 → 1:均衡 → 2:极致）写入 InstancedMesh，确保切档时树干/树叶/柳丝 100% 严格配对！
+    if(HAS_FBX_TREE && fbxTrunkBatch && fbxLeafBatch && fbxTreeSpecs.length){
+      const tierNames = ['low', 'medium', 'high'];
+      const leafKeys = ['camphorDark', 'camphorBright', 'blossomPink', 'blossomYellow', 'blossomRed'];
+      for(let tier = 0; tier <= 2; tier++){
+        for(let i = 0; i < fbxTreeSpecs.length; i++){
+          const tr = fbxTreeSpecs[i];
+          if(tr.minTier !== tier) continue;
+          fbxTrunkBatch.add('trunk', tr.x, tr.yBase - 0.06, tr.z, tr.sx, tr.sy, tr.sz, tr.ang0);
+          fbxLeafBatch.add(tr.leafKey, tr.x, tr.yBase - 0.06, tr.z, tr.sx, tr.sy, tr.sz, tr.ang0);
+          if(tr.species === 'willow'){
+            const wRad = tr.sx * 0.42;
+            for(let k = 0; k < 8; k++){
+              const wa = tr.ang0 + (k/8)*Math.PI*2;
+              const scW = tr.h / 9.2;
+              willowBatch.add('w', tr.x + Math.cos(wa)*wRad, tr.yBase + tr.sy*0.64, tr.z + Math.sin(wa)*wRad, scW, scW, scW, wa);
+            }
+          }
+        }
+        const tn = tierNames[tier];
+        fbxTierCounts.trunk[tn] = fbxTrunkBatch.count('trunk');
+        for(let li = 0; li < leafKeys.length; li++){
+          const lk = leafKeys[li];
+          fbxTierCounts[lk][tn] = fbxLeafBatch.count(lk);
+        }
+        fbxTierCounts.w[tn] = willowBatch.count('w');
+      }
     }
   })();
 
@@ -9055,8 +9306,35 @@ function buildCampusLandscapeGroup(){
     }
   })();
 
+  if(fbxTrunkBatch){
+    const tMeshes = fbxTrunkBatch.flush(g);
+    Object.keys(tMeshes).forEach(k => {
+      const im = tMeshes[k];
+      im.userData.isFbxTreeMesh = true;
+      im.userData.isFbxTreeTrunk = true;
+      im.userData.treeTierCounts = fbxTierCounts[k];
+      PERF_TREE_INSTANCES.push(im);
+    });
+  }
+  if(fbxLeafBatch){
+    const lMeshes = fbxLeafBatch.flush(g);
+    Object.keys(lMeshes).forEach(k => {
+      const im = lMeshes[k];
+      im.userData.isFbxTreeMesh = true;
+      im.userData.isFbxTreeLeaf = true;
+      im.userData.fbxLeafKey = k;
+      im.userData.treeTierCounts = fbxTierCounts[k];
+      PERF_TREE_INSTANCES.push(im);
+    });
+  }
   foliageBatch.flush(g);
-  willowBatch.flush(g);
+  const wMeshes = willowBatch.flush(g);
+  if(HAS_FBX_TREE && wMeshes && wMeshes.w){
+    wMeshes.w.userData.isFbxTreeMesh = true;
+    wMeshes.w.userData.isFbxWillow = true;
+    wMeshes.w.userData.treeTierCounts = fbxTierCounts.w;
+    PERF_TREE_INSTANCES.push(wMeshes.w);
+  }
   palmBatch.flush(g);
   grassBatch.flush(g);
   barkBatch.flush(g);
@@ -10759,23 +11037,31 @@ function buildPeachIslandSwans(){
   return sg;
 }
 
-// 实时驱动 4 只黑天鹅的活体行为、关节动画、水纹涟漪与游客亲水互动（在 tick() 中每帧调用！）
+// PERF-PASS: 提升黑天鹅水域检测函数与目标姿态缓存至模块级，彻底消除每帧闭包/对象/数组分配，远距自动降频
+function _inSafeSwanWater(wx, wz){
+  const mx = wx / S_XZ, mz = wz / S_XZ;
+  if(!pointInPoly(LAKE_W, mx, mz)) return false;
+  if(pointInPoly(ISLAND_W, mx, mz) ||
+     pointInPoly(ISLAND_W, mx+2.2, mz) || pointInPoly(ISLAND_W, mx-2.2, mz) ||
+     pointInPoly(ISLAND_W, mx, mz+2.2) || pointInPoly(ISLAND_W, mx, mz-2.2)) return false;
+  if(Math.abs(mz - BRIDGE_SPEC.zc) < 3.6 && mx > BRIDGE_SPEC.x1 - 2 && mx < BRIDGE_SPEC.x2 + 2) return false;
+  if(Math.abs(mx - STEPSTONE_SPEC.x1) < 3.2 && mz > STEPSTONE_SPEC.z1 - 2 && mz < STEPSTONE_SPEC.z2 + 2) return false;
+  return true;
+}
+const _swanGoalPose = { n0:0, n1:0, n2:0, n3:0, n4:0, n5:0, nYaw:0, hPitch:0, hYaw:0, wSpread:0, wLift:0, bPitch:0, bLift:0, tailWag:0 };
+let _swanAccumDt = 0;
+
 function updateBlackSwans(t, dt){
   if(!ANIM_SWANS.length) return;
+  _swanAccumDt += dt;
+  const lakeWx = WX(735) * S_XZ, lakeWz = WZ(905) * S_XZ;
+  const camDx = camera.position.x - lakeWx, camDz = camera.position.z - lakeWz;
+  const farLake = (camDx * camDx + camDz * camDz) > (110 * 110);
+  if(farLake && (PERF_STATE.frameIdx & 1) === 1) return;
+  const stepDt = _swanAccumDt;
+  _swanAccumDt = 0;
+  dt = stepDt;
   const WATER_Y = 0.255;
-
-  function inSafeSwanWater(wx, wz){
-    const mx = wx / S_XZ, mz = wz / S_XZ;
-    if(!pointInPoly(LAKE_W, mx, mz)) return false;
-    // 与桃花岛岸线保持 2.2m 缓冲（紧贴四向多边形检测，可优雅游近桃花岛岸边互动而绝不上岸！）
-    if(pointInPoly(ISLAND_W, mx, mz) ||
-       pointInPoly(ISLAND_W, mx+2.2, mz) || pointInPoly(ISLAND_W, mx-2.2, mz) ||
-       pointInPoly(ISLAND_W, mx, mz+2.2) || pointInPoly(ISLAND_W, mx, mz-2.2)) return false;
-    // 避开风雨桥桥墩带与 16 块汀步石带
-    if(Math.abs(mz - BRIDGE_SPEC.zc) < 3.6 && mx > BRIDGE_SPEC.x1 - 2 && mx < BRIDGE_SPEC.x2 + 2) return false;
-    if(Math.abs(mx - STEPSTONE_SPEC.x1) < 3.2 && mz > STEPSTONE_SPEC.z1 - 2 && mz < STEPSTONE_SPEC.z2 + 2) return false;
-    return true;
-  }
 
   for(let i = 0; i < ANIM_SWANS.length; i++){
     const S = ANIM_SWANS[i];
@@ -10843,7 +11129,7 @@ function updateBlackSwans(t, dt){
 
     const nx = S.x + Math.sin(S.heading) * S.speed * dt;
     const nz = S.z + Math.cos(S.heading) * S.speed * dt;
-    if(inSafeSwanWater(nx, nz)){
+    if(_inSafeSwanWater(nx, nz)){
       S.x = nx; S.z = nz;
     } else {
       // 贴近岸边时优雅掉头回深水区，绝不上岸穿模！
@@ -10851,16 +11137,15 @@ function updateBlackSwans(t, dt){
       S.heading += 0.65 * dt;
     }
 
-    // 4. 计算当前行为的目标关节姿态（6 节天鹅颈 + 头 + 双翅 + 尾 + 体躯！）
+    // 4. 计算当前行为的目标关节姿态（PERF-PASS: 复用 _swanGoalPose 零对象分配）
     const e = S.stateElapsed;
-    let gPose = {
-      n0: -0.26, n1: -0.18, n2: 0.14, n3: 0.32, n4: 0.26, n5: 0.16,
-      nYaw: Math.sin(t * 0.75 + S.phase) * 0.12,
-      hPitch: -0.44 + Math.sin(t * 1.4 + S.phase) * 0.05,
-      hYaw: Math.sin(t * 0.9 + S.phase * 1.3) * 0.22,
-      wSpread: 0.06 + Math.sin(t * 1.1 + S.phase) * 0.04,
-      wLift: 0.05, bPitch: 0, bLift: 0, tailWag: 0
-    };
+    const gPose = _swanGoalPose;
+    gPose.n0 = -0.26; gPose.n1 = -0.18; gPose.n2 = 0.14; gPose.n3 = 0.32; gPose.n4 = 0.26; gPose.n5 = 0.16;
+    gPose.nYaw = Math.sin(t * 0.75 + S.phase) * 0.12;
+    gPose.hPitch = -0.44 + Math.sin(t * 1.4 + S.phase) * 0.05;
+    gPose.hYaw = Math.sin(t * 0.9 + S.phase * 1.3) * 0.22;
+    gPose.wSpread = 0.06 + Math.sin(t * 1.1 + S.phase) * 0.04;
+    gPose.wLift = 0.05; gPose.bPitch = 0; gPose.bLift = 0; gPose.tailWag = 0;
 
     if(S.state === 'forage'){
       // 优雅低头扎水觅食：前 0.8s 探下 -> 中段水中觅食翘尾 -> 后 0.8s 抬头甩水！
@@ -10912,12 +11197,19 @@ function updateBlackSwans(t, dt){
       gPose.tailWag = Math.sin(e * 8.0) * 0.12;
     }
 
-    // 丝滑阻尼插值所有姿态参数
+    // 丝滑阻尼插值所有姿态参数（PERF-PASS: 展开直写消除 for..in 与临时数组）
     const kLerp = 1 - Math.exp(-6.5 * dt);
-    for(const key in gPose) S.pose[key] += (gPose[key] - S.pose[key]) * kLerp;
+    const P = S.pose;
+    P.n0 += (gPose.n0 - P.n0) * kLerp; P.n1 += (gPose.n1 - P.n1) * kLerp;
+    P.n2 += (gPose.n2 - P.n2) * kLerp; P.n3 += (gPose.n3 - P.n3) * kLerp;
+    P.n4 += (gPose.n4 - P.n4) * kLerp; P.n5 += (gPose.n5 - P.n5) * kLerp;
+    P.nYaw += (gPose.nYaw - P.nYaw) * kLerp;
+    P.hPitch += (gPose.hPitch - P.hPitch) * kLerp; P.hYaw += (gPose.hYaw - P.hYaw) * kLerp;
+    P.wSpread += (gPose.wSpread - P.wSpread) * kLerp; P.wLift += (gPose.wLift - P.wLift) * kLerp;
+    P.bPitch += (gPose.bPitch - P.bPitch) * kLerp; P.bLift += (gPose.bLift - P.bLift) * kLerp;
+    P.tailWag += (gPose.tailWag - P.tailWag) * kLerp;
 
     // 5. 应用关节变换到黑天鹅骨骼
-    const P = S.pose;
     const bob = Math.sin(t * 2.3 + S.phase) * 0.018;
     const roll = Math.sin(t * 1.7 + S.phase) * 0.035 + dAng * 0.15;
     S.root.position.set(S.x, WATER_Y + bob + P.bLift, S.z);
@@ -10925,11 +11217,13 @@ function updateBlackSwans(t, dt){
     S.bodyRig.rotation.x = P.bPitch + Math.sin(t * 2.1 + S.phase) * 0.025;
     S.bodyRig.rotation.z = roll;
 
-    const pArr = [P.n0, P.n1, P.n2, P.n3, P.n4, P.n5];
-    for(let j = 0; j < 6; j++){
-      S.neckJoints[j].rotation.x = pArr[j];
-      S.neckJoints[j].rotation.y = P.nYaw * (j < 3 ? 0.55 : 0.95);
-    }
+    const nj = S.neckJoints;
+    nj[0].rotation.x = P.n0; nj[0].rotation.y = P.nYaw * 0.55;
+    nj[1].rotation.x = P.n1; nj[1].rotation.y = P.nYaw * 0.55;
+    nj[2].rotation.x = P.n2; nj[2].rotation.y = P.nYaw * 0.55;
+    nj[3].rotation.x = P.n3; nj[3].rotation.y = P.nYaw * 0.95;
+    nj[4].rotation.x = P.n4; nj[4].rotation.y = P.nYaw * 0.95;
+    nj[5].rotation.x = P.n5; nj[5].rotation.y = P.nYaw * 0.95;
     S.headG.rotation.x = P.hPitch;
     S.headG.rotation.y = P.hYaw;
 
@@ -11254,6 +11548,7 @@ function buildDetailPass1Group(){
           if(!list.length) return;
           const im = new THREE.InstancedMesh(geo, matMap[k], list.length);
           im.frustumCulled = false;
+          im.userData.perfBucketKey = k; /* PERF-PASS */
           if(noShadowAll) im.userData.noShadow = true;
           if(noCast) DP1_NOCAST_MESHES.push(im);
           for(let i = 0; i < list.length; i++){
@@ -12884,6 +13179,7 @@ function buildDetailPass2BuildingsGroup(){
           if(!list.length) return;
           const im = new THREE.InstancedMesh(geo, matMap[k], list.length);
           im.frustumCulled = false;
+          im.userData.perfBucketKey = k; /* PERF-PASS */
           if(noCast) DP2_NOCAST_MESHES.push(im);
           for(let i = 0; i < list.length; i++){
             const b = list[i];
@@ -13443,8 +13739,9 @@ buildDetailPass2BuildingsGroup();
 
 /* === DETAIL-PASS-2 ATMOSPHERE START: 飞鸟群(InstancedMesh) / 湖面波光粒子 / 喷泉水花粒子 / 飘扬旗阵 / GPU树叶风吹摆动 === */
 const DP2_WIND_UNIFORMS = {
-  uWindTime:     { value: 0 },
-  uWindStrength: { value: 1.0 }
+  uWindTime:      { value: 0 },
+  uWindStrength:  { value: 1.0 },
+  uGrassFadeDist: { value: 165.0 } /* PERF-PASS: 草坪远距离平滑淡出距离 */
 };
 const DP2_ATMOS_UNIFORMS = {
   uTime:       { value: 0 },
@@ -13881,6 +14178,10 @@ let DP2_UPDATE_ATMOSPHERE = function(){};
   DP2_UPDATE_ATMOSPHERE = function(t, dt){
     DP2_WIND_UNIFORMS.uWindTime.value = t;
     DP2_ATMOS_UNIFORMS.uTime.value = t;
+
+    /* PERF-PASS: 36只高空飞鸟 InstancedMesh 矩阵按画质档降频更新（流畅每3帧/均衡每2帧/极致每帧） */
+    const bStep = PERF_STATE.preset.birdStep || 2;
+    if(bStep > 1 && (PERF_STATE.frameIdx % bStep) !== 0) return;
 
     for(let i = 0; i < BIRD_COUNT; i++){
       const B = birdData[i];
@@ -14376,7 +14677,7 @@ function upgradeCampusToPBR(){
     const roofSet = ctx.usesWorldUV ? hdRoofTileUnit : hdRoofTileBox;
     const glassSet = ctx.usesWorldUV ? hdGlassCurtainUnit : hdGlassCurtain;
 
-    if(ctx.isPlateGroup || isBespokeSingle){
+    if((ctx.isPlateGroup || isBespokeSingle) && !isAlphaLeaf){
       // 楼号牌、匾额、国旗、雕塑刻字、室内海报等专属贴图：原样保留文字清晰度，仅做细腻 PBR 光照校准
       roughness = isPhong ? 0.42 : 0.64;
       metalness = (isPhong && effHsl.h > 0.08 && effHsl.h < 0.18 && effHsl.s > 0.35) ? 0.58 : 0.08;
@@ -14529,31 +14830,46 @@ function upgradeCampusToPBR(){
         tmpColor.setRGB(r, g, b);
       } else {
         // 乔木与灌木：按单株空间网格产生树种色差（深翠樟树 / 橄榄绿 / 暖金秋叶过渡）+ 树冠垂向明暗（冠底幽暗深绿 → 冠顶落日暖金绿！）
+        const isFbxLeaf = !!(im.userData && im.userData.isFbxTreeLeaf);
+        const fbxKey = isFbxLeaf ? im.userData.fbxLeafKey : '';
+        const isFbxBlossom = (fbxKey === 'blossomPink' || fbxKey === 'blossomYellow' || fbxKey === 'blossomRed');
         const cellX = Math.floor(tmpPos.x / 6.2), cellZ = Math.floor(tmpPos.z / 6.2);
         const treeTone = hdHash2(cellX, cellZ, 911);
         const clusterJit = (hdHash2(i, cellX + cellZ, 937) - 0.5) * 0.12;
-        const hNorm = clamp((tmpPos.y - 1.2) / 9.5, 0.0, 1.0); // 下冠阴影 0 -> 高冠受光 1
-        // 树冠垂直光影：底层冷暗，顶层温暖提亮
-        const vertShade = 0.74 + hNorm * 0.42;
-        let rMul = 1.0, gMul = 1.0, bMul = 1.0;
-        if(treeTone < 0.28){
-          // 深苍翠绿（香樟/榕树浓荫）
-          rMul = 0.82; gMul = 0.96; bMul = 0.86;
-        } else if(treeTone < 0.60){
-          // 亚热带润绿
-          rMul = 0.95; gMul = 1.04; bMul = 0.88;
-        } else if(treeTone < 0.84){
-          // 橄榄暖绿（黄昏受光叶冠）
-          rMul = 1.08; gMul = 1.02; bMul = 0.78;
+        if(isFbxBlossom){
+          // 花树（粉紫荆 / 黄花风铃木 / 红木棉）：保留鲜明花色，仅叠加自然明暗与黄昏暖光层次
+          const bShade = 0.94 + (treeTone - 0.5) * 0.16 + clusterJit * 0.5;
+          tmpColor.setRGB(
+            clamp(bShade * 1.03, 0.80, 1.15),
+            clamp(bShade * 0.99, 0.78, 1.12),
+            clamp(bShade * 0.96, 0.76, 1.10)
+          );
         } else {
-          // 暖金微秋意层次（点缀林冠层次感）
-          rMul = 1.18; gMul = 0.98; bMul = 0.68;
+          // Blender 低模树原点在树根，以树冠中心高度 (y + scl.y * 0.65) 计算垂向受光，避免整株偏暗
+          const effY = isFbxLeaf ? (tmpPos.y + tmpScl.y * 0.65) : tmpPos.y;
+          const hNorm = clamp((effY - 1.2) / 9.5, 0.0, 1.0); // 下冠阴影 0 -> 高冠受光 1
+          // 树冠垂直光影：底层冷暗，顶层温暖提亮
+          const vertShade = 0.74 + hNorm * 0.42;
+          let rMul = 1.0, gMul = 1.0, bMul = 1.0;
+          if(treeTone < 0.28){
+            // 深苍翠绿（香樟/榕树浓荫）
+            rMul = 0.82; gMul = 0.96; bMul = 0.86;
+          } else if(treeTone < 0.60){
+            // 亚热带润绿
+            rMul = 0.95; gMul = 1.04; bMul = 0.88;
+          } else if(treeTone < 0.84){
+            // 橄榄暖绿（黄昏受光叶冠）
+            rMul = 1.08; gMul = 1.02; bMul = 0.78;
+          } else {
+            // 暖金微秋意层次（点缀林冠层次感）
+            rMul = 1.18; gMul = 0.98; bMul = 0.68;
+          }
+          // 高冠顶部受黄昏低角度落日染金
+          const r = clamp(vertShade * rMul + hNorm * 0.10 + clusterJit, 0.56, 1.26);
+          const g = clamp(vertShade * gMul + hNorm * 0.04 + clusterJit * 0.8, 0.60, 1.22);
+          const b = clamp(vertShade * bMul - hNorm * 0.04 + clusterJit * 0.5, 0.50, 1.08);
+          tmpColor.setRGB(r, g, b);
         }
-        // 高冠顶部受黄昏低角度落日染金
-        const r = clamp(vertShade * rMul + hNorm * 0.10 + clusterJit, 0.56, 1.26);
-        const g = clamp(vertShade * gMul + hNorm * 0.04 + clusterJit * 0.8, 0.60, 1.22);
-        const b = clamp(vertShade * bMul - hNorm * 0.04 + clusterJit * 0.5, 0.50, 1.08);
-        tmpColor.setRGB(r, g, b);
       }
       im.setColorAt(i, tmpColor);
     }
@@ -14648,6 +14964,20 @@ function upgradeCampusToPBR(){
   });
 }
 upgradeCampusToPBR();
+/* === PERF-PASS: 按画质档位 O(1) 动态调节低模树实例数量与阴影投射（零额外 DrawCall） === */
+function applyTreeQualityTier(tierKey){
+  const P = PERF_PRESETS[tierKey] || PERF_PRESETS.medium;
+  const tMode = P.treeShadow || 'both';
+  for(let i = 0; i < PERF_TREE_INSTANCES.length; i++){
+    const im = PERF_TREE_INSTANCES[i];
+    const tc = im.userData && im.userData.treeTierCounts;
+    if(tc && tc[P.key] !== undefined){
+      im.count = tc[P.key];
+      im.visible = im.count > 0;
+    }
+    im.castShadow = (tMode === 'both') || (tMode === 'trunk' && !!(im.userData && im.userData.isFbxTreeTrunk));
+  }
+}
 /* === DETAIL-PASS-1/2: 后处理阴影分级（地面标线/井盖/箅子/花草/芦苇仅接收阴影；桌面全开阴影不降载）+ 暖光窗注册 === */
 for(let i = 0; i < DP1_NOCAST_MESHES.length; i++){
   const m = DP1_NOCAST_MESHES[i];
@@ -14666,21 +14996,23 @@ for(let i = 0; i < DP2_NOCAST_MESHES.length; i++){
   m.receiveShadow = true;
 }
 
-/* === DETAIL-PASS-2: 全校乔木树叶 / 垂柳 / 棕榈 / 芦苇 / 花丛 / 草坪 GPU 顶点风吹摆动增强（零 CPU 开销！） === */
+/* === DETAIL-PASS-2 + PERF-PASS: 全校乔木/垂柳/棕榈/芦苇/花丛/草坪 GPU 顶点风吹摆动 + 草坪远距平滑收缩 === */
 (function applyDetailPass2WindShaders(){
   const patchedMats = new Set();
-  function patchWindMat(mat, amp, anchorMode){
+  function patchWindMat(mat, amp, anchorMode, withGrassFade){
     if(!mat || mat.isShaderMaterial || patchedMats.has(mat)) return;
     patchedMats.add(mat);
-    const cacheKey = 'dp2_wind_' + amp.toFixed(2) + '_' + anchorMode;
+    const cacheKey = 'dp2_wind_' + amp.toFixed(2) + '_' + anchorMode + (withGrassFade ? '_gf' : '');
     mat.customProgramCacheKey = function(){ return cacheKey; };
     mat.onBeforeCompile = function(shader){
       shader.uniforms.uWindTime     = DP2_WIND_UNIFORMS.uWindTime;
       shader.uniforms.uWindStrength = DP2_WIND_UNIFORMS.uWindStrength;
+      if(withGrassFade) shader.uniforms.uGrassFadeDist = DP2_WIND_UNIFORMS.uGrassFadeDist;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
           uniform float uWindTime;
           uniform float uWindStrength;
+          ${withGrassFade ? 'uniform float uGrassFadeDist;' : ''}
         `)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           #ifdef USE_INSTANCING
@@ -14692,11 +15024,18 @@ for(let i = 0; i < DP2_NOCAST_MESHES.length; i++){
           float dp2Gust = 0.68 + 0.32 * sin(uWindTime * 0.62 + dp2WPos.x * 0.022 - dp2WPos.z * 0.018);
           float dp2H = ${anchorMode === 1
             ? 'clamp(position.y * 1.45, 0.0, 1.35)'
-            : 'clamp(0.52 + position.y * 0.55, 0.18, 1.45)'};
+            : (anchorMode === 2
+              ? 'clamp((position.y - 0.28) * 1.35, 0.04, 1.0)'
+              : 'clamp(0.52 + position.y * 0.55, 0.18, 1.45)')};
           float dp2Amp = ${amp.toFixed(3)} * dp2Gust * dp2H * uWindStrength;
           transformed.x += (sin(uWindTime * 2.15 + dp2Ph) * 0.14 + sin(uWindTime * 4.6 + dp2Ph * 1.9 + position.y * 2.2) * 0.048) * dp2Amp;
           transformed.z += (cos(uWindTime * 1.78 + dp2Ph * 1.25) * 0.11 + sin(uWindTime * 3.9 + dp2Ph * 1.1) * 0.036) * dp2Amp;
           transformed.y += sin(uWindTime * 2.85 + dp2Ph) * 0.026 * dp2Amp;
+          ${withGrassFade ? `
+          vec3 dp2World = (modelMatrix * vec4(dp2WPos, 1.0)).xyz;
+          float dp2CamD = length(cameraPosition - dp2World);
+          transformed *= clamp((uGrassFadeDist - dp2CamD) / 28.0, 0.0, 1.0);
+          ` : ''}
         `);
     };
     mat.needsUpdate = true;
@@ -14705,24 +15044,428 @@ for(let i = 0; i < DP2_NOCAST_MESHES.length; i++){
   worldRoot.traverse(obj => {
     if(!obj.isInstancedMesh || !obj.material) return;
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-    const isGrass = obj.count > 6000;
+    const bKey = obj.userData && obj.userData.perfBucketKey;
+    const isGrass = (obj.count > 6000) || ((bKey === 'g' || bKey === 'f') && obj.count > 3000);
+    if(isGrass) obj.castShadow = false; /* PERF-PASS: 含微野花草簇也关闭阴影投射 */
     mats.forEach(m => {
       if(!m || m.isShaderMaterial) return;
       if(isGrass){
-        // 44,000 簇立体小草：底根固定、草尖随风呈草浪拂动
-        patchWindMat(m, 0.36, 1);
+        // 37,000+ 簇立体小草：底根固定、草尖随风呈草浪拂动 + 远距平滑收缩
+        patchWindMat(m, 0.36, 1, true);
+      } else if(obj.userData && obj.userData.isFbxTreeLeaf){
+        // Blender 归一化低模树冠（局部高度 0.33~1.0，放大 7~12m）：下冠贴枝微动、上冠轻柔随风摆动
+        patchWindMat(m, 0.22, 2, false);
       } else if(m.alphaTest && m.alphaTest > 0.15){
-        if(!obj.castShadow){
+        if(!obj.castShadow && !(obj.userData && obj.userData.isFbxWillow)){
           // 湖边芦苇、繁花丛：底端锚定、枝叶轻快摇曳
-          patchWindMat(m, 0.68, 1);
+          patchWindMat(m, 0.68, 1, false);
         } else {
           // 乔木树冠、垂柳、棕榈叶：多频阵风饱满摆动
-          patchWindMat(m, 1.15, 0);
+          patchWindMat(m, 1.15, 0, false);
         }
       }
     });
   });
 })();
+
+/* ============================================================
+   PERF-PASS: 几何合批（静态小道具与建筑细部空间分块合并）+ InstancedMesh 空间视锥裁剪/距离 LOD + 升旗台旗帜 GPU 化
+   严格遵守铁律：不移动/不删除任何地标建筑，不改坐标表/传送点/碰撞/交互逻辑
+   ============================================================ */
+const PERF_LOD_ITEMS = [];
+const PERF_REFL_HIDE_LIST = [];
+let PERF_GPU_FLAGS_ACTIVE = false;
+
+(function applyPerfPassGeometryAndGPUFlags(){
+  // 1. 升旗台 3 面主旗帜迁移至 GPU 顶点着色器（彻底消除 tick() 逐帧 CPU 顶点循环与 computeVertexNormals！）
+  try {
+    let patchedFlags = 0;
+    for(let i = 0; i < ANIM_FLAGS.length; i++){
+      const F = ANIM_FLAGS[i];
+      if(!F.mesh || !F.mesh.material || F.mesh.material.isShaderMaterial) continue;
+      // 避免共享材质串扰，为每面旗克隆独立材质参数
+      const fm = F.mesh.material.clone();
+      F.mesh.material = fm;
+      const fw = F.fw, ph = F.phase;
+      fm.customProgramCacheKey = function(){ return 'perf_flag_gpu_' + i; };
+      fm.onBeforeCompile = function(shader){
+        shader.uniforms.uFlagTime  = DP2_ATMOS_UNIFORMS.uTime;
+        shader.uniforms.uFlagFw    = { value: fw };
+        shader.uniforms.uFlagPhase = { value: ph };
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', `#include <common>
+            uniform float uFlagTime;
+            uniform float uFlagFw;
+            uniform float uFlagPhase;
+          `)
+          .replace('#include <begin_vertex>', `#include <begin_vertex>
+            float flU = clamp((position.x + uFlagFw * 0.5) / max(uFlagFw, 0.01), 0.0, 1.0);
+            float flGust = 0.82 + 0.36 * sin(uFlagTime * 0.9 + uFlagPhase);
+            float flW = (sin(flU * 5.8 - uFlagTime * 4.6 + uFlagPhase + position.y * 0.55) * 0.28
+                      +  sin(flU * 10.4 - uFlagTime * 6.8 + uFlagPhase) * 0.09) * flU * flU * flGust;
+            transformed.z += flW;
+          `);
+      };
+      fm.needsUpdate = true;
+      patchedFlags++;
+    }
+    if(patchedFlags === ANIM_FLAGS.length && patchedFlags > 0) PERF_GPU_FLAGS_ACTIVE = true;
+  } catch(_){}
+
+  // 2. 静态单材质不透明网格空间分块合批（将 7,000+ 零散静态 DrawCall 合并为 ~450 个空间分块，兼顾极低 DrawCall 与精准视锥剔除！）
+  (function mergeStaticCampusMeshes(){
+    const exclude = new Set();
+    function markTree(o){
+      if(!o) return;
+      o.traverse(n => exclude.add(n));
+    }
+    for(let i = 0; i < WATER_MESHES.length; i++) exclude.add(WATER_MESHES[i]);
+    exclude.add(skyDome);
+    for(let i = 0; i < ANIM_FLAGS.length; i++) if(ANIM_FLAGS[i].mesh) exclude.add(ANIM_FLAGS[i].mesh);
+    for(let i = 0; i < ANIM_DORM_FANS.length; i++) markTree(ANIM_DORM_FANS[i]);
+    for(let i = 0; i < ANIM_FOUNTAINS.length; i++){
+      const FN = ANIM_FOUNTAINS[i];
+      exclude.add(FN.mainJet); exclude.add(FN.crown); exclude.add(FN.ripple);
+      for(let k = 0; k < FN.sideJets.length; k++) exclude.add(FN.sideJets[k]);
+    }
+    for(let i = 0; i < ANIM_SHUTTLES.length; i++) markTree(ANIM_SHUTTLES[i].mesh);
+    for(let i = 0; i < ANIM_BIRDS.length; i++) markTree(ANIM_BIRDS[i].mesh);
+    for(let i = 0; i < ANIM_SWANS.length; i++){
+      const S = ANIM_SWANS[i];
+      markTree(S.root);
+      if(S.wakeL) exclude.add(S.wakeL);
+      if(S.wakeR) exclude.add(S.wakeR);
+      if(S.ripples) for(let r = 0; r < S.ripples.length; r++) exclude.add(S.ripples[r].mesh);
+    }
+
+    worldRoot.updateMatrixWorld(true);
+    const invRoot = new THREE.Matrix4().copy(worldRoot.matrixWorld).invert();
+    const relMtx = new THREE.Matrix4();
+    const normMtx = new THREE.Matrix3();
+    const tmpBox = new THREE.Box3();
+    const tmpCenter = new THREE.Vector3();
+    const tmpSize = new THREE.Vector3();
+    const tmpV = new THREE.Vector3();
+    const TILE = 320; // 模型空间 320 单位 = 世界 480m 空间分块（兼顾极低 DrawCall 与视锥剔除）
+
+    const buckets = new Map();
+    const skipNames = { '桃花岛黑天鹅': 1, 'DETAIL-PASS-2 动态氛围系统': 1 };
+
+    function collect(obj){
+      if(!obj || !obj.visible || exclude.has(obj)) return;
+      if(obj.name && skipNames[obj.name]) return;
+      if(obj.userData && obj.userData.noMerge) return;
+
+      if(obj.isMesh && !obj.isInstancedMesh){
+        const mat = obj.material, geo = obj.geometry;
+        if(geo && mat && !Array.isArray(mat) && !mat.isShaderMaterial && !mat.transparent){
+          const posAttr = geo.attributes && geo.attributes.position;
+          const hasMorph = geo.morphAttributes && Object.keys(geo.morphAttributes).length > 0;
+          if(posAttr && posAttr.count > 0 && !hasMorph){
+            relMtx.multiplyMatrices(invRoot, obj.matrixWorld);
+            const det = relMtx.determinant();
+            if(Math.abs(det) > 1e-9){
+              if(!geo.boundingBox) geo.computeBoundingBox();
+              tmpBox.copy(geo.boundingBox).applyMatrix4(relMtx);
+              tmpBox.getSize(tmpSize);
+              // 超大地形/超长路网片保持独立（数量极少且跨全校）
+              if(Math.max(tmpSize.x, tmpSize.z) <= 185){
+                tmpBox.getCenter(tmpCenter);
+                const tx = Math.floor(tmpCenter.x / TILE);
+                const tz = Math.floor(tmpCenter.z / TILE);
+                const hasUV = !!(geo.attributes.uv);
+                const hasCol = !!(geo.attributes.color);
+                const key = mat.uuid + '|' + (obj.castShadow?1:0) + '|' + (obj.receiveShadow?1:0)
+                          + '|' + (obj.renderOrder||0) + '|' + (hasUV?1:0) + '|' + (hasCol?1:0)
+                          + '|' + tx + ',' + tz;
+                let bk = buckets.get(key);
+                if(!bk){
+                  bk = { mat, castShadow: obj.castShadow, receiveShadow: obj.receiveShadow,
+                         renderOrder: obj.renderOrder || 0, hasUV, hasCol, items: [] };
+                  buckets.set(key, bk);
+                }
+                bk.items.push({ obj, geo, mtx: relMtx.clone(), flip: det < 0 });
+              }
+            }
+          }
+        }
+      }
+      const ch = obj.children;
+      for(let i = 0; i < ch.length; i++) collect(ch[i]);
+    }
+    collect(worldRoot);
+
+    const mergedGroup = new THREE.Group();
+    mergedGroup.name = 'PERF-PASS 静态合批网格';
+
+    buckets.forEach(bk => {
+      if(bk.items.length < 2) return; // 单个网格无需合并
+      let totalV = 0, totalI = 0;
+      for(let i = 0; i < bk.items.length; i++){
+        const g = bk.items[i].geo;
+        totalV += g.attributes.position.count;
+        totalI += g.index ? g.index.count : g.attributes.position.count;
+      }
+      if(totalV === 0 || totalI === 0) return;
+
+      const posArr = new Float32Array(totalV * 3);
+      const nrmArr = new Float32Array(totalV * 3);
+      const uvArr  = bk.hasUV  ? new Float32Array(totalV * 2) : null;
+      const colArr = bk.hasCol ? new Float32Array(totalV * 3) : null;
+      const idxArr = totalV > 65535 ? new Uint32Array(totalI) : new Uint16Array(totalI);
+
+      let vOff = 0, iOff = 0;
+      for(let m = 0; m < bk.items.length; m++){
+        const it = bk.items[m];
+        const g = it.geo;
+        const pA = g.attributes.position;
+        if(!g.attributes.normal) g.computeVertexNormals();
+        const nA = g.attributes.normal;
+        const uA = bk.hasUV  ? g.attributes.uv    : null;
+        const cA = bk.hasCol ? g.attributes.color : null;
+        normMtx.getNormalMatrix(it.mtx);
+
+        const vc = pA.count;
+        for(let v = 0; v < vc; v++){
+          const o3 = (vOff + v) * 3;
+          tmpV.set(pA.getX(v), pA.getY(v), pA.getZ(v)).applyMatrix4(it.mtx);
+          posArr[o3] = tmpV.x; posArr[o3 + 1] = tmpV.y; posArr[o3 + 2] = tmpV.z;
+
+          tmpV.set(nA.getX(v), nA.getY(v), nA.getZ(v)).applyMatrix3(normMtx).normalize();
+          nrmArr[o3] = tmpV.x; nrmArr[o3 + 1] = tmpV.y; nrmArr[o3 + 2] = tmpV.z;
+
+          if(uA){
+            const o2 = (vOff + v) * 2;
+            uvArr[o2] = uA.getX(v); uvArr[o2 + 1] = uA.getY(v);
+          }
+          if(cA){
+            colArr[o3] = cA.getX(v); colArr[o3 + 1] = cA.getY(v); colArr[o3 + 2] = cA.getZ(v);
+          }
+        }
+
+        if(g.index){
+          const srcIdx = g.index.array;
+          const ic = g.index.count;
+          if(it.flip){
+            for(let k = 0; k < ic; k += 3){
+              idxArr[iOff + k]     = srcIdx[k]     + vOff;
+              idxArr[iOff + k + 1] = srcIdx[k + 2] + vOff;
+              idxArr[iOff + k + 2] = srcIdx[k + 1] + vOff;
+            }
+          } else {
+            for(let k = 0; k < ic; k++) idxArr[iOff + k] = srcIdx[k] + vOff;
+          }
+          iOff += ic;
+        } else {
+          if(it.flip){
+            for(let k = 0; k < vc; k += 3){
+              idxArr[iOff + k]     = vOff + k;
+              idxArr[iOff + k + 1] = vOff + k + 2;
+              idxArr[iOff + k + 2] = vOff + k + 1;
+            }
+          } else {
+            for(let k = 0; k < vc; k++) idxArr[iOff + k] = vOff + k;
+          }
+          iOff += vc;
+        }
+        vOff += vc;
+        if(it.obj.parent) it.obj.parent.remove(it.obj);
+      }
+
+      const mGeo = new THREE.BufferGeometry();
+      mGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+      mGeo.setAttribute('normal',   new THREE.BufferAttribute(nrmArr, 3));
+      if(uvArr)  mGeo.setAttribute('uv',    new THREE.BufferAttribute(uvArr, 2));
+      if(colArr) mGeo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+      mGeo.setIndex(new THREE.BufferAttribute(idxArr, 1));
+      mGeo.computeBoundingBox();
+      mGeo.computeBoundingSphere();
+
+      const mMesh = new THREE.Mesh(mGeo, bk.mat);
+      mMesh.castShadow = bk.castShadow;
+      mMesh.receiveShadow = bk.receiveShadow;
+      mMesh.renderOrder = bk.renderOrder;
+      mMesh.frustumCulled = true;
+      mergedGroup.add(mMesh);
+    });
+
+    worldRoot.add(mergedGroup);
+  })();
+
+  // 3. InstancedMesh 空间分块 + 精准视锥剔除 + 远距离细节 LOD（草坪/芦苇/花丛/井盖/雨水箅子/空调外机）
+  (function buildPerfInstancedLOD(){
+    const LOD_SPECS = {
+      grass:       { tile: 150, baseDist: 165, hideInRefl: true,  noCast: true, maxCamY: 145 },
+      reeds:       { tile: 180, baseDist: 195, hideInRefl: false, noCast: true, maxCamY: 220 },
+      flowers:     { tile: 180, baseDist: 175, hideInRefl: true,  noCast: true, maxCamY: 185 },
+      microGround: { tile: 180, baseDist: 135, hideInRefl: true,  noCast: true, maxCamY: 130 },
+      acUnits:     { tile: 180, baseDist: 165, hideInRefl: true,  noCast: true, maxCamY: 180 },
+      lawnPatch:   { tile: 260, baseDist: 320, hideInRefl: true,  noCast: true, maxCamY: 999 },
+      halo:        { tile: 260, baseDist: 280, hideInRefl: false, noCast: true, maxCamY: 420 }
+    };
+    const KEY_TO_CAT = {
+      r: 'reeds', cattailTip: 'reeds',
+      mag: 'flowers', gld: 'flowers', red: 'flowers',
+      manhole: 'microGround', manholeRim: 'microGround', stormGrate: 'microGround',
+      drainChn: 'microGround', wheelStop: 'microGround', bumpYel: 'microGround',
+      bumpBlk: 'microGround', treeGrate: 'microGround', parkWhite: 'microGround',
+      acWhite: 'acUnits', acVent: 'acUnits', acGrill: 'acUnits',
+      acFan: 'acUnits', fanDark: 'acUnits', hvacBody: 'acUnits', hvacDuct: 'acUnits',
+      deep: 'lawnPatch', sunny: 'lawnPatch', moss: 'lawnPatch',
+      glow: 'halo'
+    };
+
+    const allInst = [];
+    worldRoot.traverse(o => {
+      if(!o.isInstancedMesh) return;
+      // 跳过动态飞鸟 InstancedMesh
+      let p = o;
+      while(p && p !== worldRoot){
+        if(p.name === 'DETAIL-PASS-2 动态氛围系统') return;
+        p = p.parent;
+      }
+      allInst.push(o);
+    });
+
+    const tmpM = new THREE.Matrix4(), tmpP = new THREE.Vector3();
+    const tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3();
+    const tmpC = new THREE.Color();
+
+    function computeInstBounds(im, indices, srcGeoR){
+      let minX = 1e9, minY = 1e9, minZ = 1e9;
+      let maxX = -1e9, maxY = -1e9, maxZ = -1e9;
+      let maxPad = 2.0;
+      const n = indices ? indices.length : im.count;
+      for(let i = 0; i < n; i++){
+        im.getMatrixAt(indices ? indices[i] : i, tmpM);
+        tmpM.decompose(tmpP, tmpQ, tmpS);
+        const pad = srcGeoR * Math.max(Math.abs(tmpS.x), Math.abs(tmpS.y), Math.abs(tmpS.z)) + 2.5;
+        if(pad > maxPad) maxPad = pad;
+        if(tmpP.x < minX) minX = tmpP.x; if(tmpP.x > maxX) maxX = tmpP.x;
+        if(tmpP.y < minY) minY = tmpP.y; if(tmpP.y > maxY) maxY = tmpP.y;
+        if(tmpP.z < minZ) minZ = tmpP.z; if(tmpP.z > maxZ) maxZ = tmpP.z;
+      }
+      const cx = (minX + maxX) * 0.5, cy = (minY + maxY) * 0.5, cz = (minZ + maxZ) * 0.5;
+      const rad = Math.hypot(maxX - cx, maxY - cy, maxZ - cz) + maxPad;
+      return { cx, cy, cz, rad };
+    }
+
+    for(let idx = 0; idx < allInst.length; idx++){
+      const im = allInst[idx];
+      if(!im.parent || !im.geometry) continue;
+      if(!im.geometry.boundingSphere) im.geometry.computeBoundingSphere();
+      const geoR = (im.geometry.boundingSphere ? im.geometry.boundingSphere.radius : 1.0) || 1.0;
+
+      const bk = im.userData && im.userData.perfBucketKey;
+      let cat = null;
+      if((bk === 'g' || bk === 'f') && im.count > 3000) cat = 'grass';
+      else if(bk && KEY_TO_CAT[bk]) cat = KEY_TO_CAT[bk];
+
+      const spec = cat ? LOD_SPECS[cat] : null;
+      const shouldChunk = (!!spec || im.count >= 1500) && !(im.userData && im.userData.isFbxTreeMesh);
+
+      if(!shouldChunk){
+        // 中小静态 InstancedMesh：直接计算精准包围球开启视锥剔除
+        const b = computeInstBounds(im, null, geoR);
+        im.boundingSphere = new THREE.Sphere(new THREE.Vector3(b.cx, b.cy, b.cz), b.rad);
+        im.frustumCulled = true;
+        continue;
+      }
+
+      const tileSz = spec ? spec.tile : 320;
+      const tiles = new Map();
+      for(let i = 0; i < im.count; i++){
+        im.getMatrixAt(i, tmpM);
+        const px = tmpM.elements[12], pz = tmpM.elements[14];
+        const tk = Math.floor(px / tileSz) + ',' + Math.floor(pz / tileSz);
+        let list = tiles.get(tk);
+        if(!list){ list = []; tiles.set(tk, list); }
+        list.push(i);
+      }
+
+      // 若本身只落入 1 个分块且无需距离剔除，则原地设置包围球即可
+      if(tiles.size <= 1 && !spec){
+        const b = computeInstBounds(im, null, geoR);
+        im.boundingSphere = new THREE.Sphere(new THREE.Vector3(b.cx, b.cy, b.cz), b.rad);
+        im.frustumCulled = true;
+        continue;
+      }
+
+      const parent = im.parent;
+      const hasColor = !!im.instanceColor;
+      const castSh = (spec && spec.noCast) ? false : im.castShadow;
+      const recvSh = im.receiveShadow;
+
+      tiles.forEach(list => {
+        const sub = new THREE.InstancedMesh(im.geometry, im.material, list.length);
+        for(let j = 0; j < list.length; j++){
+          const srcI = list[j];
+          im.getMatrixAt(srcI, tmpM);
+          sub.setMatrixAt(j, tmpM);
+          if(hasColor){
+            im.getColorAt(srcI, tmpC);
+            sub.setColorAt(j, tmpC);
+          }
+        }
+        sub.instanceMatrix.needsUpdate = true;
+        if(sub.instanceColor) sub.instanceColor.needsUpdate = true;
+        sub.castShadow = castSh;
+        sub.receiveShadow = recvSh;
+        sub.renderOrder = im.renderOrder;
+        sub.position.copy(im.position);
+        sub.rotation.copy(im.rotation);
+        sub.scale.copy(im.scale);
+
+        const b = computeInstBounds(im, list, geoR);
+        sub.boundingSphere = new THREE.Sphere(new THREE.Vector3(b.cx, b.cy, b.cz), b.rad);
+        sub.frustumCulled = true;
+        parent.add(sub);
+
+        if(spec){
+          const item = {
+            mesh: sub,
+            wx: (b.cx + im.position.x) * S_XZ,
+            wz: (b.cz + im.position.z) * S_XZ,
+            radW: b.rad * S_XZ,
+            baseDist: spec.baseDist,
+            maxCamY: spec.maxCamY,
+            hideInRefl: spec.hideInRefl,
+            category: cat,
+            lodVis: true
+          };
+          PERF_LOD_ITEMS.push(item);
+          if(spec.hideInRefl) PERF_REFL_HIDE_LIST.push(item);
+        }
+      });
+
+      parent.remove(im);
+    }
+  })();
+})();
+applyTreeQualityTier(PERF_STATE.tier);
+
+let _perfLastLodX = 1e9, _perfLastLodY = 1e9, _perfLastLodZ = 1e9;
+function updatePerfLOD(camPos, force){
+  const dx0 = camPos.x - _perfLastLodX, dy0 = camPos.y - _perfLastLodY, dz0 = camPos.z - _perfLastLodZ;
+  if(!force && (dx0*dx0 + dy0*dy0 + dz0*dz0) < 9.0) return;
+  _perfLastLodX = camPos.x; _perfLastLodY = camPos.y; _perfLastLodZ = camPos.z;
+  const mul = PERF_STATE.preset.lodMul;
+  DP2_WIND_UNIFORMS.uGrassFadeDist.value = 165.0 * mul;
+  const cy = camPos.y;
+  for(let i = 0; i < PERF_LOD_ITEMS.length; i++){
+    const it = PERF_LOD_ITEMS[i];
+    if(cy > it.maxCamY * Math.min(mul, 1.35)){
+      it.lodVis = false;
+      it.mesh.visible = false;
+      continue;
+    }
+    const maxD = it.baseDist * mul + it.radW;
+    const dx = camPos.x - it.wx, dz = camPos.z - it.wz;
+    const vis = (dx * dx + dz * dz) <= (maxD * maxD);
+    it.lodVis = vis;
+    it.mesh.visible = vis;
+  }
+}
 
 /* === DETAIL-PASS-2: 后期管线状态与光影联动（前置声明，确保 applyLightingMood(1) 初始化时无 TDZ） === */
 const DP2_POST_STATE = {
@@ -14839,6 +15582,8 @@ function applyLightingMood(idx){
   /* DETAIL-PASS-2: 同步后期曝光/辉光强度与湖面波光强度 */
   if(typeof DP2_POST_SYNC_MOOD === 'function') DP2_POST_SYNC_MOOD(curLightIdx, M);
   WATER_SHADER_UNIFORMS.uSparkleInt.value = curLightIdx === 0 ? 1.15 : (curLightIdx === 1 ? 1.35 : 0.72);
+  markShadowDirty(); /* PERF-PASS: 切换光影模式时按需刷新阴影与倒影 */
+  markReflDirty();
   const btnL = document.getElementById('btnLight');
   if(btnL) btnL.textContent = M.label;
 }
@@ -14850,13 +15595,14 @@ function applyLightingMood(idx){
     const on = !renderer.shadowMap.enabled;
     renderer.shadowMap.enabled = on;
     sun.castShadow = on;
+    if(on) markShadowDirty();
     btnS.textContent = on ? '🌓 阴影:开' : '🌓 阴影:关';
   });
 })();
 applyLightingMood(1);
 /* === HD-UPGRADE END: 程序化 PBR 纹理、湿润反射、树木色阶与黄昏光影 === */
 
-// 实时驱动 2 辆校园观光小白车巡游 & 8 只不孤湖上空盘旋白鹭群！
+// 实时驱动 2 辆校园观光小白车巡游 & 8 只不孤湖上空盘旋白鹭群！（PERF-PASS: 飞鸟按画质档降频）
 function updateCampusLife(t, dt){
   for(let i = 0; i < ANIM_SHUTTLES.length; i++){
     const S = ANIM_SHUTTLES[i];
@@ -14872,6 +15618,8 @@ function updateCampusLife(t, dt){
     S.mesh.rotation.y = Math.atan2(ddx, ddz);
     for(let w = 0; w < S.wheels.length; w++) S.wheels[w].rotation.x += S.speed * dt * 2.5;
   }
+  const bStep = PERF_STATE.preset.birdStep || 2;
+  if(bStep > 1 && (PERF_STATE.frameIdx % bStep) !== 0) return;
   for(let i = 0; i < ANIM_BIRDS.length; i++){
     const B0 = ANIM_BIRDS[i];
     const ang = t * B0.omega + B0.phase;
@@ -14988,7 +15736,7 @@ eyeSlider.addEventListener('input', e=>{
   e.stopPropagation();
   EYE = parseFloat(eyeSlider.value) || 1.20;
   eyeVal.textContent = EYE.toFixed(2) + 'm';
-  camera.near = Math.max(0.15, Math.min(0.5, EYE * 0.3));
+  camera.near = Math.max(0.42, Math.min(0.75, EYE * 0.55)); /* PERF-PASS: 适配标准深度缓冲防闪烁 */
   camera.updateProjectionMatrix();
 });
 btnLock.addEventListener('click', e=>{ e.stopPropagation(); if(pointerLocked) unlockPointer(); else lockPointer(); });
@@ -15180,6 +15928,7 @@ function teleportTo(v){
   target.fov = v.fov || 60;
   vel.x = vel.y = vel.z = 0;
   if(collideWorld(player.x, player.z)){ lastSafe.x = player.x; lastSafe.z = player.z; }
+  markShadowDirty(); markReflDirty(); PERF_STATE.lodDirty = true; /* PERF-PASS */
   closeCard();
   updateHelpBar();
 }
@@ -15209,16 +15958,24 @@ function enterIntro(){
   toolbarEl.classList.remove('show');
   crossEl.style.display='none';
   hintEl.style.display='none';
+  markShadowDirty(); markReflDirty(); PERF_STATE.lodDirty = true; /* PERF-PASS */
   closeCard();
 }
 document.getElementById('introBtn').addEventListener('click', function(e){
   e.stopPropagation(); enterCampus(); lockPointer();
 });
 
-/* ---- 地标拾取与信息卡 ---- */
+/* ---- 地标拾取与信息卡（PERF-PASS: 复用 Vector2 + 射线拾取节流） ---- */
 const raycaster = new THREE.Raycaster();
+raycaster.far = 480;
+const _pickNdc = new THREE.Vector2();
+let _lastPickMs = 0;
 function pickAt(nx, ny, fromTouch){
-  raycaster.setFromCamera({x:nx, y:ny}, camera);
+  const nowMs = performance.now();
+  if(nowMs - _lastPickMs < 100) return;
+  _lastPickMs = nowMs;
+  _pickNdc.set(nx, ny);
+  raycaster.setFromCamera(_pickNdc, camera);
   const hits = raycaster.intersectObjects(pickables, false);
   if(hits.length){ showCard(hits[0].object.userData.lm); }
   else if(fromTouch===undefined){ /* 点空处无操作 */ }
@@ -15288,22 +16045,30 @@ const DP2_RENDER_PIPELINE = (function initDetailPass2RenderPipeline(){
   }
   const sz0 = getRenderSize();
 
-  // 1. 主场景 HDR RenderTarget（WebGL2 下启用 4x MSAA 硬件抗锯齿！）
+  // 1. 主场景 HDR RenderTarget（PERF-PASS: 按画质档缩放分辨率与 MSAA 采样数：流畅0x/均衡2x/极致4x）
   const sceneRTOpts = Object.assign({}, rtBaseOpts, { depthBuffer: true });
-  const sceneRT = (isWebGL2 && typeof THREE.WebGLMultisampleRenderTarget === 'function')
-    ? new THREE.WebGLMultisampleRenderTarget(sz0.w, sz0.h, sceneRTOpts)
-    : new THREE.WebGLRenderTarget(sz0.w, sz0.h, sceneRTOpts);
-  if(sceneRT.samples !== undefined) sceneRT.samples = 4;
+  let curMsaa = PERF_STATE.preset.msaa;
+  function createSceneRT(w, h, msaa){
+    const sw = Math.max(2, Math.floor(w * PERF_STATE.preset.postScale));
+    const sh = Math.max(2, Math.floor(h * PERF_STATE.preset.postScale));
+    const rt = (isWebGL2 && msaa > 0 && typeof THREE.WebGLMultisampleRenderTarget === 'function')
+      ? new THREE.WebGLMultisampleRenderTarget(sw, sh, sceneRTOpts)
+      : new THREE.WebGLRenderTarget(sw, sh, sceneRTOpts);
+    if(rt.samples !== undefined) rt.samples = msaa;
+    return rt;
+  }
+  let sceneRT = createSceneRT(sz0.w, sz0.h, curMsaa);
 
-  // 2. 湖面真平面反射 RenderTarget（半分辨率 Linear HDR，与主画面同步色调）
-  const reflW = Math.max(512, Math.floor(sz0.w * 0.5));
-  const reflH = Math.max(288, Math.floor(sz0.h * 0.5));
+  // 2. 湖面真平面反射 RenderTarget（PERF-PASS: 按画质档缩放分辨率，均衡档半分辨率）
+  const reflW = Math.max(256, Math.floor(sz0.w * PERF_STATE.preset.reflScale));
+  const reflH = Math.max(144, Math.floor(sz0.h * PERF_STATE.preset.reflScale));
   const reflRT = new THREE.WebGLRenderTarget(reflW, reflH, Object.assign({}, rtBaseOpts, { depthBuffer: true }));
 
-  // 3. 三级可分离高斯模糊金字塔（1/2, 1/4, 1/8 分辨率，奶油般宽幅电影级辉光）
+  // 3. 三级可分离高斯模糊金字塔（PERF-PASS: 按画质档 bloomScale 缩放）
   function makeBloomPair(div){
-    const bw = Math.max(64, Math.floor(sz0.w / div));
-    const bh = Math.max(36, Math.floor(sz0.h / div));
+    const bs = PERF_STATE.preset.bloomScale || 1.0;
+    const bw = Math.max(32, Math.floor((sz0.w * bs) / div));
+    const bh = Math.max(18, Math.floor((sz0.h * bs) / div));
     return [
       new THREE.WebGLRenderTarget(bw, bh, rtBaseOpts),
       new THREE.WebGLRenderTarget(bw, bh, rtBaseOpts)
@@ -15493,6 +16258,38 @@ const DP2_RENDER_PIPELINE = (function initDetailPass2RenderPipeline(){
   const _rTgt = new THREE.Vector3();
   const _rUp  = new THREE.Vector3();
   const _reflMtx = new THREE.Matrix4();
+  /* PERF-PASS: 反射按需/隔帧更新 + 水体视锥可见性检测 + 反射阶段隐藏微细节 */
+  const _prevReflPos = new THREE.Vector3(1e9, 1e9, 1e9);
+  const _prevReflQuat = new THREE.Quaternion();
+  let _prevReflFov = -1;
+  let _lastReflFrame = -999;
+  let _hasValidRefl = false;
+  const _camFrustum = new THREE.Frustum();
+  const _projScreenMtx = new THREE.Matrix4();
+  let _waterWorldSpheres = null;
+
+  function anyWaterInFrustum(){
+    if(!WATER_MESHES.length) return false;
+    if(!_waterWorldSpheres){
+      worldRoot.updateMatrixWorld(true);
+      _waterWorldSpheres = [];
+      for(let i = 0; i < WATER_MESHES.length; i++){
+        const wm = WATER_MESHES[i];
+        if(wm.geometry && !wm.geometry.boundingSphere) wm.geometry.computeBoundingSphere();
+        if(wm.geometry && wm.geometry.boundingSphere){
+          const sp = wm.geometry.boundingSphere.clone().applyMatrix4(wm.matrixWorld);
+          sp.radius += 12;
+          _waterWorldSpheres.push(sp);
+        }
+      }
+    }
+    _projScreenMtx.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    _camFrustum.setFromProjectionMatrix(_projScreenMtx);
+    for(let i = 0; i < _waterWorldSpheres.length; i++){
+      if(_camFrustum.intersectsSphere(_waterWorldSpheres[i])) return true;
+    }
+    return false;
+  }
 
   function runBlurLevel(srcTex, pair){
     const invW = 1 / pair[0].width, invH = 1 / pair[0].height;
@@ -15511,9 +16308,34 @@ const DP2_RENDER_PIPELINE = (function initDetailPass2RenderPipeline(){
   function renderWaterReflection(){
     if(!DP2_POST_STATE.reflection || camera.position.y <= WATER_WORLD_Y + 0.08){
       WATER_SHADER_UNIFORMS.uReflEnabled.value = 0.0;
+      _hasValidRefl = false;
       return;
     }
     camera.updateMatrixWorld();
+    // 室内（130宿舍）或相机视野内无任何水面时直接跳过整轮反射渲染
+    if(!anyWaterInFrustum()){
+      return;
+    }
+    const camMoved = (_prevReflPos.distanceToSquared(camera.position) > 0.0004)
+                  || (Math.abs(_prevReflQuat.dot(camera.quaternion)) < 0.999998)
+                  || (Math.abs(_prevReflFov - camera.fov) > 0.02);
+    const interval = PERF_STATE.preset.reflInterval || 2;
+    const dueByInterval = (PERF_STATE.frameIdx - _lastReflFrame) >= interval;
+    const needUpdate = PERF_STATE.reflDirty || !_hasValidRefl || (camMoved && dueByInterval);
+
+    if(!needUpdate){
+      WATER_SHADER_UNIFORMS.uReflMap.value = reflRT.texture;
+      WATER_SHADER_UNIFORMS.uReflEnabled.value = 1.0;
+      return;
+    }
+
+    PERF_STATE.reflDirty = false;
+    _lastReflFrame = PERF_STATE.frameIdx;
+    _prevReflPos.copy(camera.position);
+    _prevReflQuat.copy(camera.quaternion);
+    _prevReflFov = camera.fov;
+    _hasValidRefl = true;
+
     _rPos.copy(camera.position);
     _rPos.y = 2 * WATER_WORLD_Y - _rPos.y;
     _rFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -15524,7 +16346,7 @@ const DP2_RENDER_PIPELINE = (function initDetailPass2RenderPipeline(){
 
     reflCamera.fov = camera.fov;
     reflCamera.aspect = camera.aspect;
-    reflCamera.near = camera.near;
+    reflCamera.near = Math.max(camera.near, 0.8);
     reflCamera.far = camera.far;
     reflCamera.position.copy(_rPos);
     reflCamera.up.copy(_rUp);
@@ -15544,10 +16366,14 @@ const DP2_RENDER_PIPELINE = (function initDetailPass2RenderPipeline(){
     WATER_SHADER_UNIFORMS.uReflMap.value = reflRT.texture;
     WATER_SHADER_UNIFORMS.uReflEnabled.value = 1.0;
 
-    // 隐藏水面本身 + 复用已更新的 4096 阴影贴图（零重复阴影开销！）
+    // 隐藏水面本身 + 隐藏倒影中不可见的细碎地面/草坪/空调微细节 + 保留待更新的阴影标志
     for(let i = 0; i < WATER_MESHES.length; i++) WATER_MESHES[i].visible = false;
     if(window.__dp2LakeSparkles) window.__dp2LakeSparkles.visible = false;
+    for(let i = 0; i < PERF_REFL_HIDE_LIST.length; i++){
+      if(PERF_REFL_HIDE_LIST[i].lodVis) PERF_REFL_HIDE_LIST[i].mesh.visible = false;
+    }
     const prevAutoShadow = renderer.shadowMap.autoUpdate;
+    const prevNeedsShadow = renderer.shadowMap.needsUpdate;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = false;
     skyDome.position.copy(reflCamera.position);
@@ -15560,18 +16386,31 @@ const DP2_RENDER_PIPELINE = (function initDetailPass2RenderPipeline(){
     renderer.clippingPlanes = emptyClip;
     skyDome.position.copy(camera.position);
     renderer.shadowMap.autoUpdate = prevAutoShadow;
+    renderer.shadowMap.needsUpdate = prevNeedsShadow;
     for(let i = 0; i < WATER_MESHES.length; i++) WATER_MESHES[i].visible = true;
     if(window.__dp2LakeSparkles) window.__dp2LakeSparkles.visible = true;
+    for(let i = 0; i < PERF_REFL_HIDE_LIST.length; i++){
+      if(PERF_REFL_HIDE_LIST[i].lodVis) PERF_REFL_HIDE_LIST[i].mesh.visible = true;
+    }
   }
 
   function renderFrame(t){
+    // 1. 按需/隔帧渲染湖面镜像平面反射
+    renderWaterReflection();
+
+    // PERF-PASS: 若辉光、暗角、胶片全关，直出屏幕缓冲省去离屏 RT 解析与合成拷贝！
+    if(!DP2_POST_STATE.bloom && !DP2_POST_STATE.vignette && !DP2_POST_STATE.film){
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = DP2_POST_STATE.exposure;
+      renderer.setRenderTarget(null);
+      renderer.render(scene, camera);
+      return;
+    }
+
     // 在离线 Linear HDR 渲染阶段保持 NoToneMapping，统一由合成着色器执行 ACESFilmic + sRGB！
     renderer.toneMapping = THREE.NoToneMapping;
 
-    // 1. 渲染湖面镜像平面反射（复用上一帧4096阴影贴图，杜绝每帧双倍阴影绘制！）
-    renderWaterReflection();
-
-    // 2. 渲染全校主场景到 4x MSAA Linear HDR sceneRT（每帧仅更新一次 4096 太阳软阴影）
+    // 2. 渲染全校主场景到按画质档缩放的 Linear HDR sceneRT
     renderer.setRenderTarget(sceneRT);
     renderer.clear();
     renderer.render(scene, camera);
@@ -15608,55 +16447,230 @@ const DP2_RENDER_PIPELINE = (function initDetailPass2RenderPipeline(){
 
   function resize(){
     const sz = getRenderSize();
-    sceneRT.setSize(sz.w, sz.h);
-    reflRT.setSize(Math.max(512, Math.floor(sz.w * 0.5)), Math.max(288, Math.floor(sz.h * 0.5)));
-    matExtract.uniforms.uTexel.value.set(1 / sz.w, 1 / sz.h);
+    const P = PERF_STATE.preset;
+    const sw = Math.max(2, Math.floor(sz.w * P.postScale));
+    const sh = Math.max(2, Math.floor(sz.h * P.postScale));
+    if(P.msaa !== curMsaa){
+      curMsaa = P.msaa;
+      sceneRT.dispose();
+      sceneRT = createSceneRT(sz.w, sz.h, curMsaa);
+    } else {
+      sceneRT.setSize(sw, sh);
+    }
+    reflRT.setSize(Math.max(256, Math.floor(sz.w * P.reflScale)), Math.max(144, Math.floor(sz.h * P.reflScale)));
+    matExtract.uniforms.uTexel.value.set(1 / sw, 1 / sh);
+    const bs = P.bloomScale || 1.0;
     [[bloom1, 2], [bloom2, 4], [bloom3, 8]].forEach(item => {
-      const bw = Math.max(64, Math.floor(sz.w / item[1]));
-      const bh = Math.max(36, Math.floor(sz.h / item[1]));
+      const bw = Math.max(32, Math.floor((sz.w * bs) / item[1]));
+      const bh = Math.max(18, Math.floor((sz.h * bs) / item[1]));
       item[0][0].setSize(bw, bh);
       item[0][1].setSize(bw, bh);
     });
+    markReflDirty();
   }
 
-  // 绑定工具栏后期开关按钮（默认：辉光开、暗角开、胶片关、倒影开）
+  // 绑定工具栏后期开关按钮（同步按钮状态辅助函数）
   const btnBloom = document.getElementById('btnBloom');
+  const btnVig   = document.getElementById('btnVignette');
+  const btnFilm  = document.getElementById('btnFilm');
+  const btnRefl  = document.getElementById('btnRefl');
+  function syncToolbarButtons(){
+    if(btnBloom){
+      btnBloom.textContent = DP2_POST_STATE.bloom ? '✨ 辉光:开' : '✨ 辉光:关';
+      btnBloom.classList.toggle('active', DP2_POST_STATE.bloom);
+    }
+    if(btnVig){
+      btnVig.textContent = DP2_POST_STATE.vignette ? '🎞 暗角:开' : '🎞 暗角:关';
+      btnVig.classList.toggle('active', DP2_POST_STATE.vignette);
+    }
+    if(btnFilm){
+      btnFilm.textContent = DP2_POST_STATE.film ? '📽 胶片:开' : '📽 胶片:关';
+      btnFilm.classList.toggle('active', DP2_POST_STATE.film);
+    }
+    if(btnRefl){
+      btnRefl.textContent = DP2_POST_STATE.reflection ? '🪞 倒影:开' : '🪞 倒影:关';
+      btnRefl.classList.toggle('active', DP2_POST_STATE.reflection);
+    }
+  }
   if(btnBloom) btnBloom.addEventListener('click', e => {
     e.stopPropagation();
     DP2_POST_STATE.bloom = !DP2_POST_STATE.bloom;
-    btnBloom.textContent = DP2_POST_STATE.bloom ? '✨ 辉光:开' : '✨ 辉光:关';
-    btnBloom.classList.toggle('active', DP2_POST_STATE.bloom);
+    syncToolbarButtons();
   });
-  const btnVig = document.getElementById('btnVignette');
   if(btnVig) btnVig.addEventListener('click', e => {
     e.stopPropagation();
     DP2_POST_STATE.vignette = !DP2_POST_STATE.vignette;
-    btnVig.textContent = DP2_POST_STATE.vignette ? '🎞 暗角:开' : '🎞 暗角:关';
-    btnVig.classList.toggle('active', DP2_POST_STATE.vignette);
+    syncToolbarButtons();
   });
-  const btnFilm = document.getElementById('btnFilm');
   if(btnFilm) btnFilm.addEventListener('click', e => {
     e.stopPropagation();
     DP2_POST_STATE.film = !DP2_POST_STATE.film;
-    btnFilm.textContent = DP2_POST_STATE.film ? '📽 胶片:开' : '📽 胶片:关';
-    btnFilm.classList.toggle('active', DP2_POST_STATE.film);
+    syncToolbarButtons();
   });
-  const btnRefl = document.getElementById('btnRefl');
   if(btnRefl) btnRefl.addEventListener('click', e => {
     e.stopPropagation();
     DP2_POST_STATE.reflection = !DP2_POST_STATE.reflection;
-    btnRefl.textContent = DP2_POST_STATE.reflection ? '🪞 倒影:开' : '🪞 倒影:关';
-    btnRefl.classList.toggle('active', DP2_POST_STATE.reflection);
+    markReflDirty();
+    syncToolbarButtons();
   });
 
   // 初始化同步当前默认光影（金色黄昏）
   DP2_POST_SYNC_MOOD(curLightIdx, LIGHTING_MODES[curLightIdx]);
-  return { render: renderFrame, resize: resize };
+  syncToolbarButtons();
+  return { render: renderFrame, resize: resize, syncToolbarButtons: syncToolbarButtons };
 })();
+
+/* ============================================================
+   PERF-PASS: 三档画质切换器（流畅 / 均衡[默认] / 极致）+ 左上角实时 FPS/帧时间 + 自动降档监控
+   ============================================================ */
+const PERF_CONTROLLER = (function initPerfController(){
+  const fpsEl   = document.getElementById('perfFps');
+  const qualEl  = document.getElementById('perfQual');
+  const toastEl = document.getElementById('perfToast');
+  const qBtns   = qualEl ? qualEl.querySelectorAll('button[data-q]') : [];
+  let toastTimer = null;
+
+  function showToast(msg){
+    if(!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    if(toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 4500);
+  }
+
+  function applyQualityTier(tierKey, opts){
+    const P = PERF_PRESETS[tierKey] || PERF_PRESETS.medium;
+    PERF_STATE.tier = P.key;
+    PERF_STATE.preset = P;
+
+    // 1. 像素比上限
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, P.pixelRatioMax));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+
+    // 2. 阴影贴图分辨率（释放旧 map 强制按新尺寸重建）
+    const targetSh = Math.min(P.shadowSize, MAX_GPU_SHADOW);
+    if(targetSh !== SHADOW_MAP_SIZE){
+      SHADOW_MAP_SIZE = targetSh;
+      sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+      if(sun.shadow.map){
+        sun.shadow.map.dispose();
+        sun.shadow.map = null;
+      }
+    }
+    markShadowDirty();
+
+    // 3. 倒影与辉光状态联动
+    DP2_POST_STATE.reflection = P.reflection;
+    DP2_POST_STATE.bloom      = P.bloom;
+    DP2_RENDER_PIPELINE.syncToolbarButtons();
+    DP2_RENDER_PIPELINE.resize();
+    markReflDirty();
+
+    // 4. 立即刷新低模树数量/阴影 + LOD 距离裁剪与草坪淡出距离
+    if(typeof applyTreeQualityTier === 'function') applyTreeQualityTier(P.key);
+    PERF_STATE.lodDirty = true;
+    updatePerfLOD(camera.position, true);
+
+    // 5. 高亮当前画质按钮
+    for(let i = 0; i < qBtns.length; i++){
+      qBtns[i].classList.toggle('active', qBtns[i].getAttribute('data-q') === P.key);
+    }
+
+    // 重置自动降档宽限期，避免切档瞬间误触发
+    const nowMs = performance.now();
+    autoGraceUntil = nowMs + 6000;
+    lowFpsStreakSec = 0;
+    winFrames = 0;
+    winStartMs = nowMs;
+
+    if(opts && opts.toastMsg) showToast(opts.toastMsg);
+  }
+
+  // 绑定三档画质按钮（阻止冒泡避免触发画面锁鼠标/拖拽）
+  if(qualEl){
+    ['mousedown', 'touchstart', 'click'].forEach(ev => {
+      qualEl.addEventListener(ev, e => e.stopPropagation());
+    });
+    for(let i = 0; i < qBtns.length; i++){
+      qBtns[i].addEventListener('click', e => {
+        e.stopPropagation();
+        const k = e.currentTarget.getAttribute('data-q');
+        if(k && k !== PERF_STATE.tier){
+          applyQualityTier(k, { toastMsg: '已切换至「' + PERF_PRESETS[k].label + '」画质' });
+        }
+      });
+    }
+  }
+
+  // FPS 与帧时间监控 + 自动降档（启动 3.5s 预热后：持续 4s <45fps 自动降一档并提示；稳定 >58fps 不自动升档）
+  let lastNow = performance.now();
+  let emaMs = 16.67;
+  let lastHudMs = lastNow;
+  let winStartMs = lastNow;
+  let winFrames = 0;
+  let lowFpsStreakSec = 0;
+  let autoGraceUntil = lastNow + 3500;
+
+  function onFrame(now){
+    const rawMs = now - lastNow;
+    lastNow = now;
+    // 跳过切后台恢复或首帧异常尖峰
+    if(document.hidden || rawMs <= 0.1 || rawMs > 250){
+      winStartMs = now;
+      winFrames = 0;
+      return;
+    }
+    emaMs += (rawMs - emaMs) * 0.12;
+    winFrames++;
+
+    // 每 250ms 刷新一次左上角 FPS + 帧时间文本
+    if(fpsEl && (now - lastHudMs) >= 250){
+      lastHudMs = now;
+      const fps = Math.min(999, Math.round(1000 / Math.max(emaMs, 0.5)));
+      fpsEl.textContent = fps + ' FPS · ' + emaMs.toFixed(1) + 'ms';
+      fpsEl.classList.remove('mid', 'low');
+      if(fps < 35) fpsEl.classList.add('low');
+      else if(fps < 50) fpsEl.classList.add('mid');
+    }
+
+    // 自动降档：每秒统计窗口平均帧率，持续 4 秒低于 45fps 自动降一档（绝不自动升档避免抖动）
+    const winSpan = now - winStartMs;
+    if(winSpan >= 1000){
+      const avgFps = (winFrames * 1000) / winSpan;
+      winFrames = 0;
+      winStartMs = now;
+
+      if(now >= autoGraceUntil && PERF_STATE.tier !== 'low'){
+        if(avgFps < 45){
+          lowFpsStreakSec++;
+          if(lowFpsStreakSec >= 4){
+            const nextKey = (PERF_STATE.tier === 'high') ? 'medium' : 'low';
+            applyQualityTier(nextKey, {
+              toastMsg: '帧率持续低于 45 FPS，已自动降档至「' + PERF_PRESETS[nextKey].label + '」画质'
+            });
+          }
+        } else {
+          // 帧率达标或稳定高于 58fps：仅清零低帧计数，绝不自动升档
+          lowFpsStreakSec = 0;
+        }
+      }
+    }
+  }
+
+  return { applyQualityTier: applyQualityTier, onFrame: onFrame };
+})();
+
+/* PERF-PASS: tick() 缓存变量（消除每帧闭包/DOM重复写入） */
+let _lastHintText = '', _lastHintVis = false;
+let _lastCamNear = camera.near;
 
 function tick(){
   requestAnimationFrame(tick);
+  const nowPerf = performance.now();
+  PERF_STATE.frameIdx++;
   const dt = Math.min(clock.getDelta(), 0.05);
+  let projDirty = false;
+  let wantNear = 0.65;
 
   if(mode==='intro'){
     /* 开场：绕 1:1 全校中部缓慢环绕，半径约 650 m、高约 295 m */
@@ -15664,7 +16678,8 @@ function tick(){
     const R=520*S_XZ, tx=WX(800)*S_XZ, ty=0, tz=WZ(760)*S_XZ;
     camera.position.set(tx+Math.sin(introAngle)*R, 265*S_Y, tz+Math.cos(introAngle)*R);
     camera.lookAt(tx,ty,tz);
-    if(Math.abs(camera.fov - 62) > 0.1){ camera.fov = 62; camera.updateProjectionMatrix(); }
+    wantNear = 5.0; /* PERF-PASS: 高空全览抬高 near 至 5.0m，标准 24-bit 深度缓冲远距零闪烁 */
+    if(Math.abs(camera.fov - 62) > 0.1){ camera.fov = 62; projDirty = true; }
   } else {
     /* 1. 键盘 ←/→ 平滑左右转向 */
     if(!cardOpen){
@@ -15678,7 +16693,7 @@ function tick(){
     player.pitch += (target.pitch - player.pitch) * rotDamp;
     if(Math.abs(target.fov - camera.fov) > 0.05){
       camera.fov += (target.fov - camera.fov) * (1 - Math.exp(-12 * dt));
-      camera.updateProjectionMatrix();
+      projDirty = true;
     }
 
     /* 3. 平滑加减速移动（支持地面漫步 & 自由飞行） */
@@ -15732,80 +16747,130 @@ function tick(){
       player.y += (targetEyeY - player.y) * (1 - Math.exp(-14 * dt));
     }
 
-    /* 4. 接近地标提示 */
-    if(!cardOpen){
-      let best=-1, bd=35;
-      LANDMARKS.forEach(function(L,i){
-        const d = Math.hypot(L.px*S_XZ - player.x, L.pz*S_XZ - player.z);
-        if(d<bd){ bd=d; best=i; }
-      });
-      if(best>=0){
-        hintEl.textContent = (isTouch?'点按查看 · ':'点击或按 ' + (flyMode?'V':'E') + ' 查看 · ') + LANDMARKS[best].name;
-        hintEl.style.display='block';
-      } else hintEl.style.display='none';
+    /* PERF-PASS: 自适应近裁面（室内 0.28m / 户外漫步 ~0.66m / 高空飞行最高 4.5m），替代 logarithmicDepthBuffer 无闪烁 */
+    wantNear = inDormIndoor ? 0.28
+             : (flyMode ? clamp(0.66 + Math.max(0, player.y - 8) * 0.04, 0.66, 4.5)
+                        : Math.max(0.42, Math.min(0.75, EYE * 0.55)));
+
+    /* 4. 接近地标提示（PERF-PASS: 降频至每 6 帧 + 纯 for 循环 + DOM 状态缓存） */
+    if(!cardOpen && (PERF_STATE.frameIdx % 6 === 0)){
+      let best = -1, bdSq = 35 * 35;
+      for(let i = 0; i < LANDMARKS.length; i++){
+        const L = LANDMARKS[i];
+        const ldx = L.px * S_XZ - player.x, ldz = L.pz * S_XZ - player.z;
+        const dSq = ldx * ldx + ldz * ldz;
+        if(dSq < bdSq){ bdSq = dSq; best = i; }
+      }
+      if(best >= 0){
+        const txt = (isTouch?'点按查看 · ':'点击或按 ' + (flyMode?'V':'E') + ' 查看 · ') + LANDMARKS[best].name;
+        if(txt !== _lastHintText){ hintEl.textContent = txt; _lastHintText = txt; }
+        if(!_lastHintVis){ hintEl.style.display = 'block'; _lastHintVis = true; }
+      } else if(_lastHintVis){
+        hintEl.style.display = 'none';
+        _lastHintVis = false;
+      }
     }
 
     camera.position.set(player.x, player.y, player.z);
     camera.rotation.set(player.pitch, player.yaw, 0);
   }
 
-  /* 电影级天空穹顶 + 实时菲涅耳水波 + 相机跟随 2048px 防抖动柔影更新！ */
+  if(Math.abs(wantNear - _lastCamNear) > 0.03){
+    camera.near = wantNear;
+    _lastCamNear = wantNear;
+    projDirty = true;
+  }
+  if(projDirty) camera.updateProjectionMatrix();
+
+  /* 电影级天空穹顶 + 实时菲涅耳水波 + PERF-PASS 按需阴影贴图更新（静止零重绘！） */
   const t = clock.elapsedTime;
   SKY_UNIFORMS.uTime.value = t;
   WATER_SHADER_UNIFORMS.uTime.value = t;
   skyDome.position.copy(camera.position);
-  if(sun.castShadow){
-    // 按阴影贴图纹素步长对齐（texel snapping），彻底消除行走时太阳阴影边缘轻微抖动！[HD-UPGRADE]
+  if(renderer.shadowMap.enabled && sun.castShadow){
+    // 按阴影贴图纹素步长对齐（texel snapping），仅在 dirty 或焦点移动超阈值时重绘阴影贴图！[PERF-PASS]
+    const P = PERF_STATE.preset;
     const texel = (SHADOW_HALF * 2) / SHADOW_MAP_SIZE;
     const focusX = (mode === 'intro') ? (WX(800) * S_XZ) : player.x;
     const focusZ = (mode === 'intro') ? (WZ(760) * S_XZ) : player.z;
     const sx = Math.round(focusX / texel) * texel;
     const sz = Math.round(focusZ / texel) * texel;
-    sun.target.position.set(sx, 0, sz);
-    sun.position.set(sx + SUN_OFFSET.x, SUN_OFFSET.y, sz + SUN_OFFSET.z);
-    sun.target.updateMatrixWorld();
+    const movedEnough = (Math.abs(sx - PERF_STATE.lastShadowX) >= P.shadowMoveThresh)
+                     || (Math.abs(sz - PERF_STATE.lastShadowZ) >= P.shadowMoveThresh);
+    const coolOk = (PERF_STATE.frameIdx - PERF_STATE.lastShadowFrame) >= P.shadowFrameCooldown;
+    if(PERF_STATE.shadowDirty || (movedEnough && coolOk)){
+      sun.target.position.set(sx, 0, sz);
+      sun.position.set(sx + SUN_OFFSET.x, SUN_OFFSET.y, sz + SUN_OFFSET.z);
+      sun.target.updateMatrixWorld();
+      renderer.shadowMap.needsUpdate = true;
+      PERF_STATE.shadowDirty = false;
+      PERF_STATE.lastShadowX = sx;
+      PERF_STATE.lastShadowZ = sz;
+      PERF_STATE.lastShadowFrame = PERF_STATE.frameIdx;
+    }
   }
+
+  // PERF-PASS: 周期性更新草坪/芦苇/花丛/井盖/雨水箅子/空调外机远距 LOD
+  if(PERF_STATE.lodDirty || (PERF_STATE.frameIdx % 6 === 0)){
+    updatePerfLOD(camera.position, PERF_STATE.lodDirty);
+    PERF_STATE.lodDirty = false;
+  }
+
   texWater.offset.x = t*0.0045;
-  for(let fi = 0; fi < ANIM_DORM_FANS.length; fi++) ANIM_DORM_FANS[fi].rotation.y = t * 9.5 + fi * 1.7;
-  updateBlackSwans(t, dt);
-  updateCampusLife(t, dt);
   texWater.offset.y = t*0.0028;
   if(texLakeGlint){
     texLakeGlint.offset.x = -t*0.0036;
     texLakeGlint.offset.y =  t*0.0022;
   }
-  for(let fi = 0; fi < ANIM_FOUNTAINS.length; fi++){
-    const FN = ANIM_FOUNTAINS[fi], p = FN.phase;
-    const pulse = 0.88 + Math.sin(t*3.1 + p)*0.12 + Math.sin(t*5.7 + p)*0.05;
-    FN.mainJet.scale.set(1, pulse, 1);
-    FN.mainJet.position.y = 3.2 * FN.scale * pulse;
-    FN.crown.position.y = 6.1 * FN.scale * pulse;
-    const cSc = 0.92 + Math.sin(t*4.3 + p)*0.12;
-    FN.crown.scale.set(cSc, cSc*0.85, cSc);
-    for(let k = 0; k < FN.sideJets.length; k++){
-      const sp = 0.85 + Math.sin(t*3.8 + p + k*0.8)*0.15;
-      FN.sideJets[k].scale.set(1, sp, 1);
-    }
-    const rPhase = (t * 0.65 + p) % 1;
-    const rScale = 0.7 + rPhase * 1.45;
-    FN.ripple.scale.set(rScale, rScale, 1);
-    FN.ripple.material.opacity = (1 - rPhase) * 0.45;
+  // PERF-PASS: 仅在靠近卧龙岗 130 宿舍时更新室内吊扇
+  const dFanX = camera.position.x - DORM308.cx, dFanZ = camera.position.z - DORM308.cz;
+  if(dFanX * dFanX + dFanZ * dFanZ < 55 * 55){
+    for(let fi = 0; fi < ANIM_DORM_FANS.length; fi++) ANIM_DORM_FANS[fi].rotation.y = t * 9.5 + fi * 1.7;
   }
-  for(let fi = 0; fi < ANIM_FLAGS.length; fi++){
-    const F = ANIM_FLAGS[fi], pos = F.geo.attributes.position, hw = F.fw / 2;
-    const gust = 0.82 + 0.36 * Math.sin(t * 0.9 + F.phase); /* DETAIL-PASS-2: 增强多频阵风旗帜飘动 */
-    for(let vi = 0; vi < pos.count; vi++){
-      const u = (pos.getX(vi) + hw) / F.fw;   // 0=旗杆侧固定，1=旗尾自由飘动
-      const v = pos.getY(vi);
-      const wave = (Math.sin(u*5.8 - t*4.6 + F.phase + v*0.55)*0.28 + Math.sin(u*10.4 - t*6.8 + F.phase)*0.09) * u * u * gust;
-      pos.setZ(vi, wave);
+  updateBlackSwans(t, dt);
+  updateCampusLife(t, dt);
+
+  // PERF-PASS: 喷泉远距离时降频至每 2 帧更新
+  const fDistX = camera.position.x - 40, fDistZ = camera.position.z + 360;
+  const fNear = (fDistX * fDistX + fDistZ * fDistZ) < 220 * 220;
+  if(fNear || (PERF_STATE.frameIdx & 1) === 0){
+    for(let fi = 0; fi < ANIM_FOUNTAINS.length; fi++){
+      const FN = ANIM_FOUNTAINS[fi], p = FN.phase;
+      const pulse = 0.88 + Math.sin(t*3.1 + p)*0.12 + Math.sin(t*5.7 + p)*0.05;
+      FN.mainJet.scale.set(1, pulse, 1);
+      FN.mainJet.position.y = 3.2 * FN.scale * pulse;
+      FN.crown.position.y = 6.1 * FN.scale * pulse;
+      const cSc = 0.92 + Math.sin(t*4.3 + p)*0.12;
+      FN.crown.scale.set(cSc, cSc*0.85, cSc);
+      for(let k = 0; k < FN.sideJets.length; k++){
+        const sp = 0.85 + Math.sin(t*3.8 + p + k*0.8)*0.15;
+        FN.sideJets[k].scale.set(1, sp, 1);
+      }
+      const rPhase = (t * 0.65 + p) % 1;
+      const rScale = 0.7 + rPhase * 1.45;
+      FN.ripple.scale.set(rScale, rScale, 1);
+      FN.ripple.material.opacity = (1 - rPhase) * 0.45;
     }
-    pos.needsUpdate = true;
-    F.geo.computeVertexNormals();
+  }
+  // PERF-PASS: 主广场 3 面旗帜已 GPU 化，仅在回退模式才执行 CPU 顶点更新（且降频）
+  if(!PERF_GPU_FLAGS_ACTIVE && (PERF_STATE.frameIdx & 1) === 0){
+    for(let fi = 0; fi < ANIM_FLAGS.length; fi++){
+      const F = ANIM_FLAGS[fi], pos = F.geo.attributes.position, hw = F.fw / 2;
+      const gust = 0.82 + 0.36 * Math.sin(t * 0.9 + F.phase);
+      for(let vi = 0; vi < pos.count; vi++){
+        const u = (pos.getX(vi) + hw) / F.fw;
+        const v = pos.getY(vi);
+        const wave = (Math.sin(u*5.8 - t*4.6 + F.phase + v*0.55)*0.28 + Math.sin(u*10.4 - t*6.8 + F.phase)*0.09) * u * u * gust;
+        pos.setZ(vi, wave);
+      }
+      pos.needsUpdate = true;
+      F.geo.computeVertexNormals();
+    }
   }
   if(typeof DP2_UPDATE_ATMOSPHERE === 'function') DP2_UPDATE_ATMOSPHERE(t, dt);
 
   DP2_RENDER_PIPELINE.render(t);
+  PERF_CONTROLLER.onFrame(nowPerf);
 }
 addEventListener('resize', function(){
   camera.aspect = innerWidth/innerHeight;
