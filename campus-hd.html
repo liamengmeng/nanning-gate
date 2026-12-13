@@ -4208,7 +4208,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 /* ---- 电影级 ACES Filmic 色调映射 + sRGB 色彩管线 + 按需更新 PCFSoft 柔和太阳阴影 ---- */
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.00;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false; /* PERF-PASS: 仅在相机移动超阈值或太阳/画质变化时重绘阴影贴图 */
@@ -4622,19 +4622,19 @@ function buildTerrainMeshes(){
       if(!window.__texGrassTurf){
         const c = document.createElement('canvas'); c.width = 512; c.height = 512;
         const g = c.getContext('2d');
-        g.fillStyle = '#4e7c3c'; g.fillRect(0,0,512,512);
+        g.fillStyle = '#435c36'; g.fillRect(0,0,512,512);
         // 自然草皮深浅起伏色斑
         for(let i = 0; i < 65; i++){
           const x = (i*97)%512, y = (i*151)%512, r = 24 + (i%5)*14;
           const rg = g.createRadialGradient(x,y,2,x,y,r);
-          rg.addColorStop(0, i%2 ? 'rgba(126,174,72,0.32)' : 'rgba(62,108,42,0.28)');
-          rg.addColorStop(1, 'rgba(95,148,70,0)');
+          rg.addColorStop(0, i%2 ? 'rgba(96,118,64,0.30)' : 'rgba(48,70,38,0.28)');
+          rg.addColorStop(1, 'rgba(72,96,54,0)');
           g.fillStyle = rg; g.beginPath(); g.arc(x,y,r,0,Math.PI*2); g.fill();
         }
         // 数千根细腻草丝微纹理
         for(let i = 0; i < 6500; i++){
           const x = (i*73 + (i%17)*19)%512, y = (i*139 + (i%13)*23)%512;
-          g.strokeStyle = i%3===0 ? 'rgba(154,198,84,0.48)' : (i%3===1 ? 'rgba(54,98,36,0.44)' : 'rgba(104,158,64,0.42)');
+          g.strokeStyle = i%3===0 ? 'rgba(114,134,74,0.44)' : (i%3===1 ? 'rgba(44,64,34,0.44)' : 'rgba(78,98,56,0.40)');
           g.lineWidth = 1.2;
           g.beginPath(); g.moveTo(x, y); g.lineTo(x + ((i%5)-2)*1.6, y - 5 - (i%5)); g.stroke();
         }
@@ -8735,14 +8735,14 @@ function buildCampusLandscapeGroup(){
       c.clearRect(0,0,w,h);
       let s = withMicroFlowers ? 88421 : 33107;
       function r(){ s = (s*1664525 + 1013904223) >>> 0; return s / 4294967296; }
-      const greens = ['#2e6622','#3c7d2b','#4f9636','#6ab042','#88c44e'];
+      const greens = ['#2b4222','#38522b','#486334','#5c753f','#6f844b'];
       for(let i = 0; i < 38; i++){
         const bx = 14 + (i/37)*(w - 28) + (r()-0.5)*10;
         const bh = 95 + r()*148;
         const lean = (r()-0.5)*66;
         const bw = 5.5 + r()*5.0;
         const grd = c.createLinearGradient(bx, h, bx + lean, h - bh);
-        grd.addColorStop(0, '#224f1a');
+        grd.addColorStop(0, '#1e3318');
         grd.addColorStop(0.55, greens[1 + Math.floor(r()*3)]);
         grd.addColorStop(1, greens[3 + Math.floor(r()*2)]);
         c.fillStyle = grd;
@@ -8780,17 +8780,17 @@ function buildCampusLandscapeGroup(){
     return new THREE.MeshLambertMaterial({map:tex, alphaTest:0.42, side:THREE.DoubleSide});
   }
   const foliageMats = {
-    camphor:  leafMat(makeLeafTex(['#24561e','#347429','#4d9438','#6bb048'], null, 'tree')),
-    emerald:  leafMat(makeLeafTex(['#2f6b24','#468d32','#64ac42','#82c254'], null, 'tree')),
-    yellow:   leafMat(makeLeafTex(['#4c7e2c','#6b9c38'], ['#e8ad10','#f6cb24','#ffe152'], 'tree')),
-    pink:     leafMat(makeLeafTex(['#3a6e2c','#548c3a'], ['#d45588','#ee82ad','#ffc0d8'], 'tree')),
-    kapok:    leafMat(makeLeafTex(['#3e6326','#527a30'], ['#c93218','#ea5228','#ff7d40'], 'tree')),
-    boxwood:  leafMat(makeLeafTex(['#22581d','#337628','#4c9638'], null, 'tree')),
-    goldBush: leafMat(makeLeafTex(['#7a8a1e','#b5b224','#d9d434'], null, 'tree')),
-    redBush:  leafMat(makeLeafTex(['#5e1d2c','#8c2840','#b53856'], ['#e84a68','#ff7a92'], 'tree')),
-    flwBush:  leafMat(makeLeafTex(['#2b6422','#3f8430'], ['#eb4b88','#ffd230','#ff6642','#ffffff'], 'tree'))
+    camphor:  leafMat(makeLeafTex(['#223b1e','#2f4d28','#416134','#537341'], null, 'tree')),
+    emerald:  leafMat(makeLeafTex(['#294524','#395930','#4c6e3d','#60804b'], null, 'tree')),
+    yellow:   leafMat(makeLeafTex(['#3c562c','#506b38'], ['#cfa026','#e0b83a','#ebd066'], 'tree')),
+    pink:     leafMat(makeLeafTex(['#314c2a','#446138'], ['#c05d82','#d682a2','#e8b4c8'], 'tree')),
+    kapok:    leafMat(makeLeafTex(['#324926','#435c32'], ['#b53b24','#d15734','#e37a4e'], 'tree')),
+    boxwood:  leafMat(makeLeafTex(['#213c1d','#2f4e27','#406235'], null, 'tree')),
+    goldBush: leafMat(makeLeafTex(['#5f6a28','#858732','#a3a142'], null, 'tree')),
+    redBush:  leafMat(makeLeafTex(['#52212c','#752e3f','#943f54'], ['#c94f66','#de7b8e'], 'tree')),
+    flwBush:  leafMat(makeLeafTex(['#274422','#37592f'], ['#cc5480','#e0bc44','#d96448','#ebe9e0'], 'tree'))
   };
-  const matWillowCurtain = leafMat(makeLeafTex(['#5a9436','#74b246','#92cc5a'], null, 'willow'));
+  const matWillowCurtain = leafMat(makeLeafTex(['#466434','#587842','#6d8c52'], null, 'willow'));
   /* ---- 加载 Blender 低模树（香樟型宽冠乔木低模 FBX + 0004/0010/0012 真叶贴图，InstancedMesh 合批！） ---- */
   function loadEmbeddedTex(dataUrl, tintRgb){
     const ph = document.createElement('canvas');
@@ -11798,13 +11798,13 @@ function buildDetailPass1Group(){
   // 建筑暖光反光窗玻璃（直接用 PBR StandardMaterial，联动白天反射 / 黄昏夜景暖光）
   const matWarmGlass = new THREE.MeshStandardMaterial({
     color: new THREE.Color(0x3a6e6b).convertSRGBToLinear(),
-    roughness: 0.14, metalness: 0.28, envMapIntensity: 2.25,
+    roughness: 0.09, metalness: 0.16, envMapIntensity: 2.05,
     emissive: new THREE.Color(0xffb858).convertSRGBToLinear(),
     emissiveIntensity: 0.72
   });
   const matCoolGlass = new THREE.MeshStandardMaterial({
     color: new THREE.Color(0x28565d).convertSRGBToLinear(),
-    roughness: 0.11, metalness: 0.32, envMapIntensity: 2.45,
+    roughness: 0.07, metalness: 0.18, envMapIntensity: 2.20,
     emissive: new THREE.Color(0xffe0a8).convertSRGBToLinear(),
     emissiveIntensity: 0.14
   });
@@ -11918,9 +11918,9 @@ function buildDetailPass1Group(){
   const lawnPatchGeo = new THREE.PlaneGeometry(1, 1);
   lawnPatchGeo.rotateX(-Math.PI / 2);
   const lawnPatchMats = {
-    deep:  new THREE.MeshStandardMaterial({map:texLawnSoft, color:new THREE.Color(0x3f752e).convertSRGBToLinear(), roughness:0.95, metalness:0.0, envMapIntensity:0.28, transparent:true, opacity:0.42, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2}),
-    sunny: new THREE.MeshStandardMaterial({map:texLawnSoft, color:new THREE.Color(0x8db64a).convertSRGBToLinear(), roughness:0.95, metalness:0.0, envMapIntensity:0.28, transparent:true, opacity:0.38, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2}),
-    moss:  new THREE.MeshStandardMaterial({map:texLawnSoft, color:new THREE.Color(0x5e8c3c).convertSRGBToLinear(), roughness:0.95, metalness:0.0, envMapIntensity:0.28, transparent:true, opacity:0.34, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2})
+    deep:  new THREE.MeshStandardMaterial({map:texLawnSoft, color:new THREE.Color(0x344e2b).convertSRGBToLinear(), roughness:0.95, metalness:0.0, envMapIntensity:0.24, transparent:true, opacity:0.42, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2}),
+    sunny: new THREE.MeshStandardMaterial({map:texLawnSoft, color:new THREE.Color(0x677a42).convertSRGBToLinear(), roughness:0.95, metalness:0.0, envMapIntensity:0.24, transparent:true, opacity:0.38, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2}),
+    moss:  new THREE.MeshStandardMaterial({map:texLawnSoft, color:new THREE.Color(0x4a6137).convertSRGBToLinear(), roughness:0.95, metalness:0.0, envMapIntensity:0.24, transparent:true, opacity:0.34, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2})
   };
   const lawnPatches = createDPBatcher(lawnPatchGeo, lawnPatchMats, true, false);
 
@@ -13228,19 +13228,19 @@ function buildDetailPass2BuildingsGroup(){
   // 共享 PBR 材质（窗玻璃注册至 NIGHT_WINDOW_MATS 联动晴天反射/黄昏暖光/璀璨夜景！）
   const matDP2WarmWin = new THREE.MeshStandardMaterial({
     color: new THREE.Color(0x366468).convertSRGBToLinear(),
-    roughness: 0.12, metalness: 0.30, envMapIntensity: 2.35,
+    roughness: 0.08, metalness: 0.16, envMapIntensity: 2.10,
     emissive: new THREE.Color(0xffb654).convertSRGBToLinear(),
     emissiveIntensity: 0.78
   });
   const matDP2CoolWin = new THREE.MeshStandardMaterial({
     color: new THREE.Color(0x234c58).convertSRGBToLinear(),
-    roughness: 0.10, metalness: 0.34, envMapIntensity: 2.55,
+    roughness: 0.07, metalness: 0.18, envMapIntensity: 2.25,
     emissive: new THREE.Color(0xffe0a8).convertSRGBToLinear(),
     emissiveIntensity: 0.16
   });
   const matDP2CanopyGl = new THREE.MeshStandardMaterial({
     color: new THREE.Color(0x7cb6cc).convertSRGBToLinear(),
-    roughness: 0.14, metalness: 0.18, envMapIntensity: 2.1,
+    roughness: 0.10, metalness: 0.10, envMapIntensity: 1.95,
     transparent: true, opacity: 0.68
   });
   DP2_WARM_WIN_MATS.push({ mat: matDP2WarmWin, mode: 'mapped' });
@@ -14827,12 +14827,15 @@ function upgradeCampusToPBR(){
       metalness = (isPhong && effHsl.h > 0.08 && effHsl.h < 0.18 && effHsl.s > 0.35) ? 0.58 : 0.08;
       envInt = isPhong ? 1.15 : 0.55;
     } else if(isAlphaLeaf || isGrassTex || (!hasMap && hsl.h >= 0.20 && hsl.h <= 0.43 && hsl.s > 0.22 && !mat.transparent)){
-      // 植被/草地/灌木：自然亚热带深润绿意 + 零塑料高光，无贴图树叶补微叶凹凸
-      roughness = 0.93; metalness = 0.0; envInt = 0.34;
+      // 植被/草地/灌木：写实深橄榄绿意 + 零塑料高光，无贴图树叶补微叶凹凸
+      roughness = 0.92; metalness = 0.0; envInt = 0.28;
       snowRole = (ctx.isOutdoorGround || isGrassTex) ? 'ground' : 'foliage';
       if(!hasMap && !isAlphaLeaf){
         bumpMap = bumpLeaf; bumpScale = 0.05;
-        if(hsl.s > 0.30 && hsl.l > 0.32) c.setHSL(hsl.h, hsl.s * 0.85, hsl.l * 0.90);
+        if(hsl.s > 0.22 && hsl.l > 0.24){
+          const oliveH = hsl.h > 0.23 ? Math.max(0.18, hsl.h - 0.035) : hsl.h;
+          c.setHSL(oliveH, hsl.s * 0.62, hsl.l * 0.84);
+        }
       }
     } else if(isCourtTex){
       // 户外塑胶球场：微湿亚光质感
@@ -14864,7 +14867,7 @@ function upgradeCampusToPBR(){
       || (isTiledMap && texHsl && texHsl.h > 0.46 && texHsl.h < 0.68 && texHsl.s > 0.18 && texHsl.l < 0.56 && !ctx.isRoofHint)){
       // 玻璃幕墙与建筑玻璃窗：MeshPhysicalMaterial + PMREM 天空强反射 + 铝框分格 + 黄昏暖光自发光！
       usePhysical = true;
-      roughness = 0.12; metalness = 0.22; clearcoat = 1.0; clearcoatRough = 0.06; envInt = 2.35;
+      roughness = 0.08; metalness = 0.14; clearcoat = 1.0; clearcoatRough = 0.04; envInt = 2.15;
       const isClearCanopy = !!mat.transparent;
       if(!hasMap && !isClearCanopy){
         // 无贴图玻璃幕墙（图书馆/行政楼/敷文园/演艺中心等）换上高清程序化铝框玻璃幕墙 + 暖光自发光贴图
@@ -14892,20 +14895,20 @@ function upgradeCampusToPBR(){
       // 车身烤漆/光面陶瓷/天鹅亮嘴
       roughness = 0.22; metalness = 0.24; envInt = 1.30;
     } else if(isGenericTile || ctx.isRoofHint || (mat.side === THREE.DoubleSide && !hasMap && effHsl.l < 0.62 && (effHsl.h > 0.50 || effHsl.h < 0.09))){
-      // 全校中式/现代坡屋顶瓦面：高清筒瓦明暗凹凸 + 釉面瓦脊黄昏反光！
+      // 全校中式/现代坡屋顶瓦面：高清筒瓦明暗凹凸 + 写实陶瓦/釉面粗糙度校准
       if(!hasMap || isGenericTile) mapOut = roofSet.map;
       bumpMap = roofSet.bumpMap; bumpScale = 0.095;
       roughMap = roofSet.roughnessMap;
-      roughness = 0.58; metalness = 0.12; envInt = 1.35;
+      roughness = 0.72; metalness = 0.03; envInt = 0.72;
       snowRole = 'roof';
     } else if(hsl.h < 0.09 && hsl.s > 0.22 && hsl.l < 0.58){
       // 红砖裙房/红瓦坡顶
-      roughness = 0.84; metalness = 0.02; envInt = 0.52;
+      roughness = 0.90; metalness = 0.0; envInt = 0.38;
       bumpMap = bumpBrick; bumpScale = 0.058;
       snowRole = 'top';
     } else if(hsl.h >= 0.06 && hsl.h <= 0.14 && hsl.s > 0.24 && hsl.l < 0.52){
       // 风雨桥杉木/栈道/长椅原木
-      roughness = 0.72; metalness = 0.03; envInt = 0.62;
+      roughness = 0.80; metalness = 0.0; envInt = 0.42;
       bumpMap = bumpWood; bumpScale = 0.052;
       snowRole = 'top';
     } else if(isGenericStone || (!hasMap && hsl.s < 0.18 && hsl.l >= 0.34 && hsl.l < 0.82)){
@@ -14913,20 +14916,20 @@ function upgradeCampusToPBR(){
       mapOut = stoneSet.map;
       bumpMap = stoneSet.bumpMap; bumpScale = 0.052;
       roughMap = stoneSet.roughnessMap;
-      roughness = 0.76; metalness = 0.04; envInt = 0.88;
+      roughness = 0.84; metalness = 0.01; envInt = 0.52;
       snowRole = 'top';
     } else if(!hasMap){
-      // 现代白墙 / 奶油抹灰 / 清水混凝土建筑外墙：程序化混凝土纹理告别纯色塑料感！
+      // 现代白墙 / 奶油抹灰 / 清水混凝土建筑外墙：写实哑光质感，消除塑料高光
       mapOut = concSet.map;
       bumpMap = concSet.bumpMap; bumpScale = 0.045;
       roughMap = concSet.roughnessMap;
-      roughness = 0.85; metalness = 0.03; envInt = 0.68;
+      roughness = 0.92; metalness = 0.0; envInt = 0.38;
       snowRole = 'top';
     } else {
-      // 其他已有专属贴图的建筑墙面（宿舍/教学楼贴图立面等）：叠加石材/混凝土微表面凹凸与粗糙度
+      // 其他已有专属贴图的建筑墙面（宿舍/教学楼贴图立面等）：叠加石材/混凝土微表面凹凸与哑光粗糙度
       bumpMap = stoneSet.bumpMap; bumpScale = 0.026;
       roughMap = concSet.roughnessMap;
-      roughness = 0.80; metalness = 0.03; envInt = 0.72;
+      roughness = 0.89; metalness = 0.0; envInt = 0.42;
       if(!mat.transparent) snowRole = 'top';
     }
 
@@ -14981,53 +14984,53 @@ function upgradeCampusToPBR(){
       im.getMatrixAt(i, tmpMtx);
       tmpMtx.decompose(tmpPos, tmpQuat, tmpScl);
       if(isGrassCloud){
-        // 草坪自然斑块明暗起伏 + 黄昏暖光草尖层次
+        // 草坪自然斑块明暗起伏 + 写实深橄榄绿层次
         const patch = hdTileFbm(tmpPos.x * 0.018, tmpPos.z * 0.018, 4, 2, 701);
-        const jit   = (hdHash2(i, 7, 719) - 0.5) * 0.14;
-        const r = clamp(0.84 + patch * 0.28 + jit, 0.70, 1.18);
-        const g = clamp(0.88 + patch * 0.22 + jit * 0.8, 0.74, 1.16);
-        const b = clamp(0.76 + (1 - patch) * 0.18 + jit * 0.6, 0.64, 1.04);
+        const jit   = (hdHash2(i, 7, 719) - 0.5) * 0.12;
+        const r = clamp(0.76 + patch * 0.22 + jit, 0.62, 1.02);
+        const g = clamp(0.74 + patch * 0.18 + jit * 0.8, 0.60, 0.98);
+        const b = clamp(0.62 + (1 - patch) * 0.14 + jit * 0.6, 0.50, 0.84);
         tmpColor.setRGB(r, g, b);
       } else {
-        // 乔木与灌木：按单株空间网格产生树种色差（深翠樟树 / 橄榄绿 / 暖金秋叶过渡）+ 树冠垂向明暗（冠底幽暗深绿 → 冠顶落日暖金绿！）
+        // 乔木与灌木：按单株空间网格产生树种色差（深香樟 / 深橄榄绿 / 暖橄榄过渡）+ 树冠垂向明暗
         const isFbxLeaf = !!(im.userData && im.userData.isFbxTreeLeaf);
         const fbxKey = isFbxLeaf ? im.userData.fbxLeafKey : '';
         const isFbxBlossom = (fbxKey === 'blossomPink' || fbxKey === 'blossomYellow' || fbxKey === 'blossomRed');
         const cellX = Math.floor(tmpPos.x / 6.2), cellZ = Math.floor(tmpPos.z / 6.2);
         const treeTone = hdHash2(cellX, cellZ, 911);
-        const clusterJit = (hdHash2(i, cellX + cellZ, 937) - 0.5) * 0.12;
+        const clusterJit = (hdHash2(i, cellX + cellZ, 937) - 0.5) * 0.10;
         if(isFbxBlossom){
-          // 花树（粉紫荆 / 黄花风铃木 / 红木棉）：保留鲜明花色，仅叠加自然明暗与黄昏暖光层次
-          const bShade = 0.94 + (treeTone - 0.5) * 0.16 + clusterJit * 0.5;
+          // 花树（粉紫荆 / 黄花风铃木 / 红木棉）：柔和自然花色，避免荧光感
+          const bShade = 0.86 + (treeTone - 0.5) * 0.14 + clusterJit * 0.45;
           tmpColor.setRGB(
-            clamp(bShade * 1.03, 0.80, 1.15),
-            clamp(bShade * 0.99, 0.78, 1.12),
-            clamp(bShade * 0.96, 0.76, 1.10)
+            clamp(bShade * 1.01, 0.72, 1.04),
+            clamp(bShade * 0.96, 0.70, 1.00),
+            clamp(bShade * 0.93, 0.68, 0.98)
           );
         } else {
           // Blender 低模树原点在树根，以树冠中心高度 (y + scl.y * 0.65) 计算垂向受光，避免整株偏暗
           const effY = isFbxLeaf ? (tmpPos.y + tmpScl.y * 0.65) : tmpPos.y;
           const hNorm = clamp((effY - 1.2) / 9.5, 0.0, 1.0); // 下冠阴影 0 -> 高冠受光 1
           // 树冠垂直光影：底层冷暗，顶层温暖提亮
-          const vertShade = 0.74 + hNorm * 0.42;
+          const vertShade = 0.72 + hNorm * 0.38;
           let rMul = 1.0, gMul = 1.0, bMul = 1.0;
           if(treeTone < 0.28){
-            // 深苍翠绿（香樟/榕树浓荫）
-            rMul = 0.82; gMul = 0.96; bMul = 0.86;
+            // 深香樟浓荫
+            rMul = 0.72; gMul = 0.76; bMul = 0.64;
           } else if(treeTone < 0.60){
-            // 亚热带润绿
-            rMul = 0.95; gMul = 1.04; bMul = 0.88;
+            // 亚热带深橄榄绿
+            rMul = 0.82; gMul = 0.84; bMul = 0.66;
           } else if(treeTone < 0.84){
-            // 橄榄暖绿（黄昏受光叶冠）
-            rMul = 1.08; gMul = 1.02; bMul = 0.78;
+            // 暖橄榄绿（受光叶冠）
+            rMul = 0.92; gMul = 0.86; bMul = 0.62;
           } else {
-            // 暖金微秋意层次（点缀林冠层次感）
-            rMul = 1.18; gMul = 0.98; bMul = 0.68;
+            // 微黄褐叶层次（自然林冠点缀）
+            rMul = 0.98; gMul = 0.84; bMul = 0.56;
           }
-          // 高冠顶部受黄昏低角度落日染金
-          const r = clamp(vertShade * rMul + hNorm * 0.10 + clusterJit, 0.56, 1.26);
-          const g = clamp(vertShade * gMul + hNorm * 0.04 + clusterJit * 0.8, 0.60, 1.22);
-          const b = clamp(vertShade * bMul - hNorm * 0.04 + clusterJit * 0.5, 0.50, 1.08);
+          // 高冠顶部受低角度落日微暖提亮
+          const r = clamp(vertShade * rMul + hNorm * 0.07 + clusterJit, 0.48, 1.12);
+          const g = clamp(vertShade * gMul + hNorm * 0.03 + clusterJit * 0.8, 0.50, 1.04);
+          const b = clamp(vertShade * bMul - hNorm * 0.03 + clusterJit * 0.5, 0.40, 0.86);
           tmpColor.setRGB(r, g, b);
         }
       }
@@ -15052,12 +15055,12 @@ function upgradeCampusToPBR(){
       const pa = geo.attributes.position;
       for(let i = 0; i < ca.count; i++){
         tmpColor.setRGB(ca.getX(i), ca.getY(i), ca.getZ(i));
-        // 兼容旧版顶点色树冠：按高度叠加自然深浅树冠层次
+        // 兼容旧版顶点色树冠：按高度叠加写实深橄榄绿树冠层次
         if(pa && tmpColor.g > tmpColor.r * 1.12 && tmpColor.g > tmpColor.b * 1.12){
           const yh = clamp((pa.getY(i) - 1.5) / 8.0, 0, 1);
           const sp = hdHash2(Math.floor(pa.getX(i)/5), Math.floor(pa.getZ(i)/5), 613);
-          const mul = 0.80 + yh * 0.30 + (sp - 0.5) * 0.14;
-          tmpColor.setRGB(clamp(tmpColor.r * mul * (1 + yh * 0.08), 0, 1), clamp(tmpColor.g * mul, 0, 1), clamp(tmpColor.b * mul * 0.92, 0, 1));
+          const mul = 0.78 + yh * 0.26 + (sp - 0.5) * 0.12;
+          tmpColor.setRGB(clamp(tmpColor.r * mul * (1.02 + yh * 0.06), 0, 1), clamp(tmpColor.g * mul * 0.84, 0, 1), clamp(tmpColor.b * mul * 0.78, 0, 1));
         }
         tmpColor.convertSRGBToLinear();
         ca.setXYZ(i, tmpColor.r, tmpColor.g, tmpColor.b);
@@ -15731,14 +15734,14 @@ const DP2_POST_STATE = {
   vignette: true,
   film: false,
   reflection: true,
-  exposure: 1.12,
-  bloomThreshold: 0.90,
-  bloomStrength: 0.48
+  exposure: 1.00,
+  bloomThreshold: 0.98,
+  bloomStrength: 0.34
 };
 function DP2_POST_SYNC_MOOD(moodIdx, M){
   DP2_POST_STATE.exposure = M.exposure;
-  DP2_POST_STATE.bloomThreshold = moodIdx === 0 ? 1.08 : (moodIdx === 1 ? 0.88 : (moodIdx === 3 ? 0.86 : 0.74));
-  DP2_POST_STATE.bloomStrength  = moodIdx === 0 ? 0.30 : (moodIdx === 1 ? 0.48 : (moodIdx === 3 ? 0.42 : 0.62));
+  DP2_POST_STATE.bloomThreshold = moodIdx === 0 ? 1.18 : (moodIdx === 1 ? 0.98 : (moodIdx === 3 ? 1.12 : 0.84));
+  DP2_POST_STATE.bloomStrength  = moodIdx === 0 ? 0.22 : (moodIdx === 1 ? 0.34 : (moodIdx === 3 ? 0.26 : 0.46));
   if(typeof DP2_SPARKLE_SYNC === 'function') DP2_SPARKLE_SYNC(moodIdx, M);
 }
 
@@ -15748,10 +15751,10 @@ function DP2_POST_SYNC_MOOD(moodIdx, M){
 const LIGHTING_MODES = [
   {
     label: '☀ 晴朗午后',
-    sunOff: [215, 195, 165], sunCol: 0xfff1d8, sunInt: 1.95,
-    hemiSky: 0x9ecbff, hemiGnd: 0x6e6954, hemiInt: 0.68,
-    fillCol: 0x8cbef0, fillInt: 0.38, fillPos: [-220, 140, -180],
-    exposure: 1.06,
+    sunOff: [215, 195, 165], sunCol: 0xfff1d8, sunInt: 1.85,
+    hemiSky: 0x9ecbff, hemiGnd: 0x6e6954, hemiInt: 0.64,
+    fillCol: 0x8cbef0, fillInt: 0.35, fillPos: [-220, 140, -180],
+    exposure: 0.96,
     fogCol: 0xc4d8e8, fogDens: 0.00040,
     skyZ: 0x245cb0, skyMid: 0x6ca2da, skyH: 0xc6dff2, sunBand: 0xffe4b8, skyHalo: 0xffe8bc,
     cld: 0xf8fbff, cldT: 0xbacde2, night: 0.0,
@@ -15761,10 +15764,10 @@ const LIGHTING_MODES = [
   },
   {
     label: '🌅 金色黄昏',
-    sunOff: [-275, 76, -340], sunCol: 0xff9f52, sunInt: 2.35,
-    hemiSky: 0x8294d6, hemiGnd: 0x6b4534, hemiInt: 0.78,
-    fillCol: 0xffcaa0, fillInt: 0.50, fillPos: [180, 95, 240],
-    exposure: 1.12,
+    sunOff: [-275, 76, -340], sunCol: 0xff9f52, sunInt: 2.15,
+    hemiSky: 0x8294d6, hemiGnd: 0x6b4534, hemiInt: 0.72,
+    fillCol: 0xffcaa0, fillInt: 0.45, fillPos: [180, 95, 240],
+    exposure: 1.00,
     fogCol: 0x6e4752, fogDens: 0.00056,
     skyZ: 0x16224c, skyMid: 0x664068, skyH: 0xf48448, sunBand: 0xff7034, skyHalo: 0xffb858,
     cld: 0xffb878, cldT: 0x4b3556, night: 0.10,
@@ -15774,10 +15777,10 @@ const LIGHTING_MODES = [
   },
   {
     label: '🌙 璀璨夜景',
-    sunOff: [-180, 190, -140], sunCol: 0x8cb4e8, sunInt: 0.55,
-    hemiSky: 0x28406c, hemiGnd: 0x181e28, hemiInt: 0.36,
-    fillCol: 0x344a72, fillInt: 0.20, fillPos: [160, 120, 180],
-    exposure: 0.98,
+    sunOff: [-180, 190, -140], sunCol: 0x8cb4e8, sunInt: 0.46,
+    hemiSky: 0x28406c, hemiGnd: 0x181e28, hemiInt: 0.30,
+    fillCol: 0x344a72, fillInt: 0.16, fillPos: [160, 120, 180],
+    exposure: 0.86,
     fogCol: 0x101c30, fogDens: 0.00062,
     skyZ: 0x050b18, skyMid: 0x0e1c34, skyH: 0x182b48, sunBand: 0x2c4870, skyHalo: 0x9ec4f0,
     cld: 0x283c58, cldT: 0x142034, night: 1.0,
@@ -15788,10 +15791,10 @@ const LIGHTING_MODES = [
   {
     label: '❄️ 冬日雪景',
     isSnow: true,
-    sunOff: [-290, 68, -320], sunCol: 0xd6e8ff, sunInt: 1.45,
-    hemiSky: 0x9bbce0, hemiGnd: 0x7c8fa6, hemiInt: 0.88,
-    fillCol: 0x8eb0d8, fillInt: 0.42, fillPos: [200, 110, 220],
-    exposure: 1.02,
+    sunOff: [-290, 68, -320], sunCol: 0xd6e8ff, sunInt: 1.28,
+    hemiSky: 0x9bbce0, hemiGnd: 0x7c8fa6, hemiInt: 0.74,
+    fillCol: 0x8eb0d8, fillInt: 0.34, fillPos: [200, 110, 220],
+    exposure: 0.88,
     fogCol: 0xb4c8dc, fogDens: 0.00088,
     skyZ: 0x4b688a, skyMid: 0x85a0bc, skyH: 0xc8d8e6, sunBand: 0xdce8f4, skyHalo: 0xeaf4ff,
     cld: 0xe6eff7, cldT: 0x7e93aa, night: 0.0,
@@ -16530,8 +16533,13 @@ const DP2_RENDER_PIPELINE = (function initDetailPass2RenderPipeline(){
           vec3 b3 = texture2D(uBloom3, vUv).rgb;
           col += (b1 * 0.26 + b2 * 0.42 + b3 * 0.58) * uBloomStrength;
         }
-        // 电影级 ACES Filmic 色调映射
-        col = ACESFilmic(max(col, vec3(0.0)), uExposure);
+        // 电影级 ACES Filmic 色调映射 + 柔和亮部滚降 + 写实轻微去饱和（不灰蒙）
+        vec3 hdrCol = max(col, vec3(0.0));
+        vec3 over = max(hdrCol - vec3(1.25), vec3(0.0));
+        hdrCol = min(hdrCol, vec3(1.25)) + over / (vec3(1.0) + over * 0.22);
+        col = ACESFilmic(hdrCol, uExposure);
+        float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+        col = clamp(mix(vec3(luma), col, 0.88), 0.0, 1.0);
         // 柔和电影暗角
         if(uVignetteOn > 0.5){
           vec2 q = centered * vec2(1.12, 1.0);
