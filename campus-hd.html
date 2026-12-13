@@ -198,9 +198,9 @@
 <div id="perfHud" title="实时帧率与帧时间 · 一键切换画质档位">
   <span id="perfFps">-- FPS · -- ms</span>
   <div id="perfQual" role="group" aria-label="画质档位">
-    <button type="button" data-q="low" title="流畅档：关倒影/关辉光/像素比1/阴影1024">流畅</button>
-    <button type="button" data-q="medium" class="active" title="均衡档（默认）：像素比上限1.5/阴影2048/倒影半分辨率/辉光开">均衡</button>
-    <button type="button" data-q="high" title="极致档：全特效拉满/像素比上限2/阴影4096">极致</button>
+    <button type="button" data-q="low" title="流畅档：关倒影/关辉光/像素比1/阴影1024/轻飘雪">流畅</button>
+    <button type="button" data-q="medium" class="active" title="均衡档（默认）：像素比1.25/阴影2048/树干阴影/雪景省倒影/辉光开">均衡</button>
+    <button type="button" data-q="high" title="极致档：全特效/像素比1.75/阴影4096/高密飘雪">极致</button>
   </div>
 </div>
 <div id="perfToast" aria-live="polite"></div>
@@ -4250,53 +4250,53 @@ const PERF_PRESETS = {
     reflScale: 0.35,
     reflInterval: 0,
     bloom: false,
+    postScale: 0.80,
+    bloomScale: 0.45,
+    msaa: 0,
+    shadowMoveThresh: 3.5,
+    shadowFrameCooldown: 5,
+    birdStep: 3,
+    lodMul: 0.50,
+    treeShadow: 'none',
+    snowCount: 600,
+    canteenNpcCount: 3
+  },
+  medium: {
+    key: 'medium', label: '均衡',
+    pixelRatioMax: 1.25,
+    shadowSize: 2048,
+    reflection: true,
+    reflScale: 0.42,
+    reflInterval: 3,
+    bloom: true,
     postScale: 0.85,
     bloomScale: 0.50,
     msaa: 0,
     shadowMoveThresh: 3.0,
     shadowFrameCooldown: 4,
-    birdStep: 3,
-    lodMul: 0.55,
-    treeShadow: 'none',
-    snowCount: 1200,
-    canteenNpcCount: 3
-  },
-  medium: {
-    key: 'medium', label: '均衡',
-    pixelRatioMax: 1.5,
-    shadowSize: 2048,
-    reflection: true,
-    reflScale: 0.50,
-    reflInterval: 2,
-    bloom: true,
-    postScale: 0.90,
-    bloomScale: 0.75,
-    msaa: 2,
-    shadowMoveThresh: 2.0,
-    shadowFrameCooldown: 3,
     birdStep: 2,
-    lodMul: 1.0,
-    treeShadow: 'both',
-    snowCount: 3000,
+    lodMul: 0.90,
+    treeShadow: 'trunk',
+    snowCount: 1500,
     canteenNpcCount: 5
   },
   high: {
     key: 'high', label: '极致',
-    pixelRatioMax: 2.0,
+    pixelRatioMax: 1.75,
     shadowSize: 4096,
     reflection: true,
     reflScale: 0.50,
     reflInterval: 2,
     bloom: true,
     postScale: 1.0,
-    bloomScale: 1.0,
-    msaa: 4,
-    shadowMoveThresh: 0.75,
+    bloomScale: 0.75,
+    msaa: 2,
+    shadowMoveThresh: 1.0,
     shadowFrameCooldown: 2,
     birdStep: 1,
-    lodMul: 1.85,
+    lodMul: 1.65,
     treeShadow: 'both',
-    snowCount: 6000,
+    snowCount: 3200,
     canteenNpcCount: 7
   }
 };
@@ -10678,7 +10678,7 @@ function buildDorm308Showcase(){
     dummy.position.set(pt[0], pt[1], pt[2]); dummy.rotation.set(0,0,0); dummy.scale.set(1,1,1);
     dummy.updateMatrix(); picketInst.setMatrixAt(idx, dummy.matrix);
   });
-  picketInst.instanceMatrix.needsUpdate = true; g.add(picketInst);
+  picketInst.instanceMatrix.needsUpdate = true; picketInst.frustumCulled = false; g.add(picketInst);
 
   /* ============================================================
      B4. 三条 7 层宿舍主翼（南翼 + 北翼 + 西翼）：彻底统一 7 层中庭通廊 + 外侧白阳台 + 陶土红瓦坡顶 + 太阳能！
@@ -10814,6 +10814,7 @@ function buildDorm308Showcase(){
     });
     clInst.instanceMatrix.needsUpdate = true;
     if(clInst.instanceColor) clInst.instanceColor.needsUpdate = true;
+    clInst.frustumCulled = false;
     g.add(clInst);
   }
 
@@ -11203,8 +11204,9 @@ function updateBlackSwans(t, dt){
   _swanAccumDt += dt;
   const lakeWx = WX(735) * S_XZ, lakeWz = WZ(905) * S_XZ;
   const camDx = camera.position.x - lakeWx, camDz = camera.position.z - lakeWz;
-  const farLake = (camDx * camDx + camDz * camDz) > (110 * 110);
-  if(farLake && (PERF_STATE.frameIdx & 1) === 1) return;
+  const camD2 = camDx * camDx + camDz * camDz;
+  if(camD2 > (220 * 220) && (PERF_STATE.frameIdx % 6) !== 0) return;
+  if(camD2 > (110 * 110) && (PERF_STATE.frameIdx % 3) !== 0) return;
   const stepDt = _swanAccumDt;
   _swanAccumDt = 0;
   dt = stepDt;
@@ -14374,13 +14376,13 @@ let DP2_UPDATE_ATMOSPHERE = function(){};
 })();
 /* === DETAIL-PASS-2 ATMOSPHERE END === */
 
-/* === WINTER-SNOW START: 飘雪 GPU 粒子系统（按画质档缩放数量：流畅1200/均衡3000/极致6000）+ 全局积雪材质混合状态 === */
+/* === WINTER-SNOW START: 飘雪 GPU 粒子系统（按画质档缩放数量：流畅600/均衡1500/极致3200，零CPU循环+不可见粒子顶点剔除）+ 全局积雪材质混合状态 === */
 const SNOW_UNIFORMS = {
   uSnowAmt: { value: 0.0 }
 };
 const SNOW_MAT_RECORDS = [];
 const SNOW_PARTICLES = (function buildWinterSnowParticles(){
-  const MAX_SNOW = 6000;
+  const MAX_SNOW = 3200;
   let sSeed = 20261225;
   function sRnd(){ sSeed = (sSeed * 1664525 + 1013904223) >>> 0; return sSeed / 4294967296; }
 
@@ -14389,11 +14391,11 @@ const SNOW_PARTICLES = (function buildWinterSnowParticles(){
   const sizeArr  = new Float32Array(MAX_SNOW);
   const phaseArr = new Float32Array(MAX_SNOW);
   for(let i = 0; i < MAX_SNOW; i++){
-    posArr[i * 3]     = sRnd() * 140.0;
-    posArr[i * 3 + 1] = sRnd() * 56.0;
-    posArr[i * 3 + 2] = sRnd() * 140.0;
-    spdArr[i]   = 2.6 + sRnd() * 2.8;
-    sizeArr[i]  = 0.48 + sRnd() * 0.72;
+    posArr[i * 3]     = sRnd() * 120.0;
+    posArr[i * 3 + 1] = sRnd() * 48.0;
+    posArr[i * 3 + 2] = sRnd() * 120.0;
+    spdArr[i]   = 2.6 + sRnd() * 2.6;
+    sizeArr[i]  = 0.42 + sRnd() * 0.60;
     phaseArr[i] = sRnd() * Math.PI * 2;
   }
 
@@ -14402,7 +14404,7 @@ const SNOW_PARTICLES = (function buildWinterSnowParticles(){
   geo.setAttribute('aSpeed',   new THREE.BufferAttribute(spdArr, 1));
   geo.setAttribute('aSize',    new THREE.BufferAttribute(sizeArr, 1));
   geo.setAttribute('aPhase',   new THREE.BufferAttribute(phaseArr, 1));
-  geo.setDrawRange(0, PERF_STATE.preset.snowCount || 3000);
+  geo.setDrawRange(0, Math.min(MAX_SNOW, PERF_STATE.preset.snowCount || 1500));
 
   const uniforms = {
     uTime:       DP2_ATMOS_UNIFORMS.uTime,
@@ -14425,20 +14427,25 @@ const SNOW_PARTICLES = (function buildWinterSnowParticles(){
       void main(){
         float t = uTime;
         vec3 rel;
-        rel.x = mod(position.x + sin(t * 0.62 + aPhase) * 3.4 + t * 1.45 - uCamPos.x, 140.0) - 70.0;
-        rel.z = mod(position.z + cos(t * 0.50 + aPhase * 1.37) * 2.8 + t * 0.85 - uCamPos.z, 140.0) - 70.0;
-        rel.y = mod(position.y - t * aSpeed - uCamPos.y + 12.0, 56.0) - 12.0;
+        rel.x = mod(position.x + sin(t * 0.62 + aPhase) * 3.0 + t * 1.35 - uCamPos.x, 120.0) - 60.0;
+        rel.z = mod(position.z + cos(t * 0.50 + aPhase * 1.37) * 2.5 + t * 0.80 - uCamPos.z, 120.0) - 60.0;
+        rel.y = mod(position.y - t * aSpeed - uCamPos.y + 10.0, 48.0) - 10.0;
         vec3 worldP = uCamPos + rel;
         float inDorm = step(uDormMin.x, worldP.x) * step(worldP.x, uDormMax.x)
                      * step(uDormMin.y, worldP.y) * step(worldP.y, uDormMax.y)
                      * step(uDormMin.z, worldP.z) * step(worldP.z, uDormMax.z);
-        float aboveGnd = smoothstep(0.08, 1.8, worldP.y);
+        float aboveGnd = smoothstep(0.08, 1.6, worldP.y);
         vec4 mvPosition = viewMatrix * vec4(worldP, 1.0);
         float dist = max(-mvPosition.z, 1.0);
-        float nearFade = smoothstep(1.2, 4.2, dist);
-        float farFade  = 1.0 - smoothstep(46.0, 72.0, dist);
-        vAlpha = uSnowAmt * aboveGnd * (1.0 - inDorm) * nearFade * farFade * (0.58 + 0.32 * sin(t * 1.7 + aPhase));
-        gl_PointSize = clamp((aSize * 122.0 * uPixelRatio) / dist, 1.4, 10.5);
+        float nearFade = smoothstep(1.2, 4.0, dist);
+        float farFade  = 1.0 - smoothstep(38.0, 62.0, dist);
+        vAlpha = uSnowAmt * aboveGnd * (1.0 - inDorm) * nearFade * farFade * (0.56 + 0.30 * sin(t * 1.7 + aPhase));
+        if(vAlpha < 0.025 || mvPosition.z > -0.8){
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          gl_PointSize = 0.0;
+          return;
+        }
+        gl_PointSize = clamp((aSize * 96.0 * uPixelRatio) / dist, 1.2, 7.2);
         gl_Position = projectionMatrix * mvPosition;
       }
     `,
@@ -14446,15 +14453,13 @@ const SNOW_PARTICLES = (function buildWinterSnowParticles(){
       #include <common>
       varying float vAlpha;
       void main(){
-        if(vAlpha < 0.02) discard;
         vec2 uv = gl_PointCoord * 2.0 - 1.0;
         float r2 = dot(uv, uv);
         if(r2 > 1.0) discard;
-        float soft = pow(1.0 - r2, 1.55);
-        float core = exp(-r2 * 6.5) * 0.45;
-        float a = clamp((soft + core) * vAlpha, 0.0, 0.90);
+        float soft = (1.0 - r2);
+        float a = clamp(soft * soft * vAlpha * 1.15, 0.0, 0.85);
         if(a < 0.02) discard;
-        vec3 col = mix(vec3(0.84, 0.91, 0.99), vec3(0.98, 0.99, 1.0), core);
+        vec3 col = mix(vec3(0.76, 0.84, 0.94), vec3(0.95, 0.97, 1.0), soft);
         gl_FragColor = vec4(col, a);
         #include <tonemapping_fragment>
         #include <encodings_fragment>
@@ -14472,7 +14477,7 @@ const SNOW_PARTICLES = (function buildWinterSnowParticles(){
 
   function setTier(tierKey){
     const P = PERF_PRESETS[tierKey] || PERF_PRESETS.medium;
-    geo.setDrawRange(0, Math.min(MAX_SNOW, P.snowCount || 3000));
+    geo.setDrawRange(0, Math.min(MAX_SNOW, P.snowCount || 1500));
     uniforms.uPixelRatio.value = renderer.getPixelRatio();
   }
   function setActive(on){
@@ -15305,13 +15310,56 @@ for(let i = 0; i < DP2_NOCAST_MESHES.length; i++){
     }
   `;
   function snowMaskExpr(role){
-    if(role === 'ground')  return 'smoothstep(0.15, 0.55, snUp) * mix(0.76, 0.94, snDrift)';
-    if(role === 'pave')    return 'smoothstep(0.25, 0.65, snUp) * mix(0.56, 0.82, snDrift)';
-    if(role === 'road')    return 'smoothstep(0.35, 0.72, snUp) * mix(0.36, 0.66, snDrift)';
-    if(role === 'roof')    return 'smoothstep(0.20, 0.58, snUp) * mix(0.70, 0.92, snDrift)';
-    if(role === 'foliage') return 'smoothstep(-0.18, 0.55, max(snUp, 0.14)) * mix(0.48, 0.84, snDrift)';
-    if(role === 'grass')   return 'mix(0.66, 0.88, snDrift)';
-    return 'smoothstep(0.60, 0.86, snUp) * mix(0.62, 0.86, snDrift)';
+    if(role === 'ground')  return 'smoothstep(0.15, 0.55, snUp) * mix(0.78, 0.92, snDrift)';
+    if(role === 'pave')    return 'smoothstep(0.32, 0.72, snUp) * mix(0.18, 0.44, snDrift)';
+    if(role === 'road')    return 'smoothstep(0.45, 0.78, snUp) * mix(0.06, 0.26, snDrift)';
+    if(role === 'roof')    return 'smoothstep(0.18, 0.56, snUp) * mix(0.68, 0.90, snDrift)';
+    if(role === 'foliage') return 'smoothstep(-0.10, 0.58, max(snUp, 0.10)) * mix(0.42, 0.76, snDrift)';
+    if(role === 'grass')   return 'mix(0.64, 0.86, snDrift)';
+    return 'smoothstep(0.78, 0.94, snUp) * mix(0.58, 0.80, snDrift)';
+  }
+  function snowExtraFrag(role){
+    if(role === 'road'){
+      // 道路保留深灰湿润沥青底色 + 压实双车辙深色带（车辙处几乎无雪、微湿低粗糙度，一眼辨识道路！）
+      return `
+        float rutX = abs(fract(vSnowWorldP.x * 0.22 + snDrift * 0.08) - 0.5);
+        float rutZ = abs(fract(vSnowWorldP.z * 0.22 + snDrift * 0.08) - 0.5);
+        float rutBand = min(smoothstep(0.05, 0.20, abs(rutX - 0.18)), smoothstep(0.05, 0.20, abs(rutZ - 0.18)));
+        snMask *= mix(0.16, 1.0, rutBand);
+        diffuseColor.rgb *= mix(0.70, 0.92, rutBand);
+        snCol = mix(vec3(0.42, 0.49, 0.58), vec3(0.58, 0.65, 0.74), snDrift);
+      `;
+    }
+    if(role === 'pave'){
+      // 广场/步道保留清扫石板拼花与暖灰石色 + 行人踩踏暗灰脚印路径带，与雪白草地明显区分！
+      return `
+        float walkN = snNoise(vSnowWorldP.xz * 0.14 + vec2(4.2, -7.8));
+        float trodden = smoothstep(0.28, 0.68, walkN);
+        snMask *= mix(0.32, 1.0, trodden);
+        diffuseColor.rgb *= mix(0.84, 0.96, trodden);
+        snCol = mix(vec3(0.46, 0.54, 0.64), vec3(0.62, 0.69, 0.78), snDrift);
+      `;
+    }
+    if(role === 'roof'){
+      return `
+        snCol = mix(vec3(0.52, 0.61, 0.74), vec3(0.74, 0.80, 0.88), snDrift);
+      `;
+    }
+    if(role === 'top'){
+      // 建筑竖直墙面 100% 保留原墙色，仅水平屋顶/女儿墙顶面积雪；墙脚叠加自然积雪堆与接触阴影过渡防悬空！
+      return `
+        float isWall = 1.0 - smoothstep(0.20, 0.55, abs(snUp));
+        if(isWall > 0.01 && vSnowWorldP.y < 1.25){
+          float bankH = 0.22 + snNoise(vSnowWorldP.xz * 0.42) * 0.26;
+          float bankMask = (1.0 - smoothstep(bankH * 0.55, bankH, max(vSnowWorldP.y, 0.0))) * isWall * uSnowAmt;
+          float rimShadow = smoothstep(bankH * 0.6, bankH * 1.15, vSnowWorldP.y) * (1.0 - smoothstep(bankH * 1.15, bankH * 2.4, vSnowWorldP.y)) * isWall * uSnowAmt;
+          diffuseColor.rgb *= (1.0 - rimShadow * 0.16);
+          snMask = max(snMask, bankMask * 0.72);
+        }
+        snCol = mix(vec3(0.50, 0.59, 0.72), vec3(0.70, 0.77, 0.86), snDrift);
+      `;
+    }
+    return '';
   }
   function injectSnowShader(shader, role){
     shader.uniforms.uSnowAmt = SNOW_UNIFORMS.uSnowAmt;
@@ -15329,27 +15377,37 @@ for(let i = 0; i < DP2_NOCAST_MESHES.length; i++){
         vSnowWorldP = snWPos.xyz;
         vec3 snObjN = objectNormal;
         #ifdef USE_INSTANCING
-          snObjN = mat3(instanceMatrix) * snObjN;
+          snObjN = mat3(instanceMatrix[0].xyz, instanceMatrix[1].xyz, instanceMatrix[2].xyz) * snObjN;
         #endif
-        vSnowWorldN = normalize(mat3(modelMatrix) * snObjN + vec3(0.0, 0.0001, 0.0));
+        vSnowWorldN = normalize(mat3(modelMatrix[0].xyz, modelMatrix[1].xyz, modelMatrix[2].xyz) * snObjN + vec3(0.0, 0.0001, 0.0));
       `);
     const maskCode = snowMaskExpr(role);
+    const extraFrag = snowExtraFrag(role);
+    const groundContactAO = (role === 'top') ? `
+        // 四季通用建筑墙脚接地接触阴影（彻底消除建筑悬空感，零新增几何）
+        vec3 snN0 = normalize(vSnowWorldN);
+        float snUp0 = gl_FrontFacing ? snN0.y : -snN0.y;
+        float wallBaseMask = (1.0 - smoothstep(0.18, 0.52, abs(snUp0))) * step(-0.25, vSnowWorldP.y) * (1.0 - smoothstep(0.0, 1.35, max(vSnowWorldP.y, 0.0)));
+        diffuseColor.rgb *= (1.0 - wallBaseMask * 0.24);
+    ` : '';
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${SNOW_FRAG_COMMON}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float snMask = 0.0;
+        ${groundContactAO}
         if(uSnowAmt > 0.001){
           vec3 snN = normalize(vSnowWorldN);
           float snUp = gl_FrontFacing ? snN.y : -snN.y;
           float snDrift = snNoise(vSnowWorldP.xz * 0.055) * 0.65 + snNoise(vSnowWorldP.xz * 0.22 + vec2(17.3, 9.1)) * 0.35;
           snMask = (${maskCode}) * uSnowAmt;
-          vec3 snCol = mix(vec3(0.60, 0.70, 0.82), vec3(0.80, 0.86, 0.94), snDrift);
-          diffuseColor.rgb = mix(diffuseColor.rgb, snCol, snMask);
+          vec3 snCol = mix(vec3(0.46, 0.55, 0.68), vec3(0.68, 0.75, 0.84), snDrift);
+          ${extraFrag}
+          diffuseColor.rgb = mix(diffuseColor.rgb, snCol, clamp(snMask, 0.0, 1.0));
         }
       `)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         if(snMask > 0.001){
-          roughnessFactor = mix(roughnessFactor, 0.82, snMask * 0.85);
+          roughnessFactor = mix(roughnessFactor, ${role === 'road' ? '0.68' : '0.84'}, snMask * 0.85);
         }
       `);
   }
@@ -15742,17 +15800,15 @@ let PERF_GPU_FLAGS_ACTIVE = false;
       else if(bk && KEY_TO_CAT[bk]) cat = KEY_TO_CAT[bk];
 
       const spec = cat ? LOD_SPECS[cat] : null;
-      const shouldChunk = (!!spec || im.count >= 1500) && !(im.userData && im.userData.isFbxTreeMesh);
+      // 仅对细碎装饰 LOD 类别分块；建筑/道路/树木 InstancedMesh 保持单次合批不拆块，且在 Three.js r137 中必须 frustumCulled=false（r137 会误用单位几何原点包围球剔除整栋建筑！）
+      const shouldChunk = !!spec && !(im.userData && im.userData.isFbxTreeMesh);
 
       if(!shouldChunk){
-        // 中小静态 InstancedMesh：直接计算精准包围球开启视锥剔除
-        const b = computeInstBounds(im, null, geoR);
-        im.boundingSphere = new THREE.Sphere(new THREE.Vector3(b.cx, b.cy, b.cz), b.rad);
-        im.frustumCulled = true;
+        im.frustumCulled = false;
         continue;
       }
 
-      const tileSz = spec ? spec.tile : 320;
+      const tileSz = spec.tile;
       const tiles = new Map();
       for(let i = 0; i < im.count; i++){
         im.getMatrixAt(i, tmpM);
@@ -15761,14 +15817,6 @@ let PERF_GPU_FLAGS_ACTIVE = false;
         let list = tiles.get(tk);
         if(!list){ list = []; tiles.set(tk, list); }
         list.push(i);
-      }
-
-      // 若本身只落入 1 个分块且无需距离剔除，则原地设置包围球即可
-      if(tiles.size <= 1 && !spec){
-        const b = computeInstBounds(im, null, geoR);
-        im.boundingSphere = new THREE.Sphere(new THREE.Vector3(b.cx, b.cy, b.cz), b.rad);
-        im.frustumCulled = true;
-        continue;
       }
 
       const parent = im.parent;
@@ -15797,16 +15845,21 @@ let PERF_GPU_FLAGS_ACTIVE = false;
         sub.scale.copy(im.scale);
 
         const b = computeInstBounds(im, list, geoR);
-        sub.boundingSphere = new THREE.Sphere(new THREE.Vector3(b.cx, b.cy, b.cz), b.rad);
-        sub.frustumCulled = true;
+        // Three.js r137 Frustum.intersectsObject 不读取 InstancedMesh.boundingSphere，必须关内置剔除并用世界包围球做精准外部视锥剔除！
+        sub.frustumCulled = false;
         parent.add(sub);
 
         if(spec){
+          const wx = (b.cx + im.position.x) * S_XZ;
+          const wy = (b.cy + im.position.y) * S_Y;
+          const wz = (b.cz + im.position.z) * S_XZ;
+          const radW = b.rad * S_XZ;
           const item = {
             mesh: sub,
-            wx: (b.cx + im.position.x) * S_XZ,
-            wz: (b.cz + im.position.z) * S_XZ,
-            radW: b.rad * S_XZ,
+            wx: wx,
+            wz: wz,
+            radW: radW,
+            worldSphere: new THREE.Sphere(new THREE.Vector3(wx, wy, wz), radW),
             baseDist: spec.baseDist,
             maxCamY: spec.maxCamY,
             hideInRefl: spec.hideInRefl,
@@ -15847,6 +15900,14 @@ function updatePerfLOD(camPos, force){
   }
 }
 
+function cullPerfLODFrustum(frustum){
+  for(let i = 0; i < PERF_LOD_ITEMS.length; i++){
+    const it = PERF_LOD_ITEMS[i];
+    if(!it.lodVis){ it.mesh.visible = false; continue; }
+    it.mesh.visible = frustum.intersectsSphere(it.worldSphere);
+  }
+}
+
 /* === DETAIL-PASS-2: 后期管线状态与光影联动（前置声明，确保 applyLightingMood(1) 初始化时无 TDZ） === */
 const DP2_POST_STATE = {
   bloom: true,
@@ -15859,8 +15920,8 @@ const DP2_POST_STATE = {
 };
 function DP2_POST_SYNC_MOOD(moodIdx, M){
   DP2_POST_STATE.exposure = M.exposure;
-  DP2_POST_STATE.bloomThreshold = moodIdx === 0 ? 1.18 : (moodIdx === 1 ? 0.98 : (moodIdx === 3 ? 1.12 : 0.84));
-  DP2_POST_STATE.bloomStrength  = moodIdx === 0 ? 0.22 : (moodIdx === 1 ? 0.34 : (moodIdx === 3 ? 0.26 : 0.46));
+  DP2_POST_STATE.bloomThreshold = moodIdx === 0 ? 1.18 : (moodIdx === 1 ? 0.98 : (moodIdx === 3 ? 1.28 : 0.84));
+  DP2_POST_STATE.bloomStrength  = moodIdx === 0 ? 0.22 : (moodIdx === 1 ? 0.34 : (moodIdx === 3 ? 0.18 : 0.46));
   if(typeof DP2_SPARKLE_SYNC === 'function') DP2_SPARKLE_SYNC(moodIdx, M);
 }
 
@@ -15910,14 +15971,14 @@ const LIGHTING_MODES = [
   {
     label: '❄️ 冬日雪景',
     isSnow: true,
-    sunOff: [-290, 68, -320], sunCol: 0xd6e8ff, sunInt: 1.28,
-    hemiSky: 0x9bbce0, hemiGnd: 0x7c8fa6, hemiInt: 0.74,
-    fillCol: 0x8eb0d8, fillInt: 0.34, fillPos: [200, 110, 220],
-    exposure: 0.88,
-    fogCol: 0xb4c8dc, fogDens: 0.00088,
+    sunOff: [-290, 82, -320], sunCol: 0xdcebff, sunInt: 1.48,
+    hemiSky: 0x94b6dc, hemiGnd: 0x627388, hemiInt: 0.58,
+    fillCol: 0x86a8d0, fillInt: 0.24, fillPos: [200, 110, 220],
+    exposure: 0.90,
+    fogCol: 0xb8cade, fogDens: 0.00056,
     skyZ: 0x4b688a, skyMid: 0x85a0bc, skyH: 0xc8d8e6, sunBand: 0xdce8f4, skyHalo: 0xeaf4ff,
     cld: 0xe6eff7, cldT: 0x7e93aa, night: 0.0,
-    env: ['#4b688a', '#c8d8e6', '#8ea2b8', '#eef6ff'],
+    env: ['#4b688a', '#c8d8e6', '#7b8fa6', '#eef6ff'],
     wDeep: 0x264458, wShal: 0x4e748c, wSky: 0x6280a0, wMid: 0x96aec6, wHor: 0xcad8e6, wSunBand: 0xdce8f4, wSun: 0xeef6ff,
     winEmissive: 0xffb85c, winMapInt: 1.05, winSolidInt: 0.30
   }
@@ -15925,18 +15986,31 @@ const LIGHTING_MODES = [
 const SNOW_LIGHT_IDX = 3;
 let curLightIdx = 1;
 let prevNonSnowLightIdx = 1;
+let _snowPrevRefl = true;
+let _wasSnowMode = false;
 function applySnowMode(isSnow){
   SNOW_UNIFORMS.uSnowAmt.value = isSnow ? 1.0 : 0.0;
   WATER_SHADER_UNIFORMS.uIceAmt.value = isSnow ? 1.0 : 0.0;
   SNOW_PARTICLES.setActive(isSnow);
+  // 雪景薄冰默认自动暂停实时湖面镜像反射（省去整轮全场景反射 Pass），切回时自动恢复
+  if(isSnow && !_wasSnowMode){
+    _snowPrevRefl = DP2_POST_STATE.reflection;
+    DP2_POST_STATE.reflection = false;
+  } else if(!isSnow && _wasSnowMode){
+    DP2_POST_STATE.reflection = _snowPrevRefl && !!PERF_STATE.preset.reflection;
+  }
+  _wasSnowMode = isSnow;
+  if(typeof DP2_RENDER_PIPELINE !== 'undefined' && DP2_RENDER_PIPELINE.syncToolbarButtons){
+    DP2_RENDER_PIPELINE.syncToolbarButtons();
+  }
   // 室外地面/草坪贴花在雪景下减弱雨后镜面反射并淡出绿草斑块，切回时完全复原
   for(let i = 0; i < SNOW_MAT_RECORDS.length; i++){
     const rec = SNOW_MAT_RECORDS[i];
     if(rec.role === 'lawnPatch'){
       rec.mat.opacity = isSnow ? (rec.origOpacity * 0.12) : rec.origOpacity;
     } else if(rec.role === 'road' || rec.role === 'pave'){
-      if(rec.mat.clearcoat !== undefined) rec.mat.clearcoat = isSnow ? 0.08 : rec.origClearcoat;
-      rec.mat.envMapIntensity = isSnow ? (rec.origEnvInt * 0.45) : rec.origEnvInt;
+      if(rec.mat.clearcoat !== undefined) rec.mat.clearcoat = isSnow ? (rec.role === 'road' ? 0.22 : 0.08) : rec.origClearcoat;
+      rec.mat.envMapIntensity = isSnow ? (rec.origEnvInt * (rec.role === 'road' ? 0.58 : 0.42)) : rec.origEnvInt;
     }
   }
 }
@@ -16855,6 +16929,12 @@ const DP2_RENDER_PIPELINE = (function initDetailPass2RenderPipeline(){
     // 1. 按需/隔帧渲染湖面镜像平面反射
     renderWaterReflection();
 
+    // 1b. PERF-PASS: 基于真实世界包围球对细碎装饰 LOD 块（草坪/花丛/芦苇/井盖/空调外机）做精准视锥剔除（绝不误裁建筑与乔木）
+    camera.updateMatrixWorld();
+    _projScreenMtx.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    _camFrustum.setFromProjectionMatrix(_projScreenMtx);
+    cullPerfLODFrustum(_camFrustum);
+
     // PERF-PASS: 若辉光、暗角、胶片全关，直出屏幕缓冲省去离屏 RT 解析与合成拷贝！
     if(!DP2_POST_STATE.bloom && !DP2_POST_STATE.vignette && !DP2_POST_STATE.film){
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -17553,8 +17633,9 @@ const PERF_CONTROLLER = (function initPerfController(){
     }
     markShadowDirty();
 
-    // 3. 倒影与辉光状态联动
-    DP2_POST_STATE.reflection = P.reflection;
+    // 3. 倒影与辉光状态联动（雪景薄冰默认保持关闭湖面镜像反射以稳帧率）
+    _snowPrevRefl = P.reflection;
+    DP2_POST_STATE.reflection = (curLightIdx === SNOW_LIGHT_IDX) ? false : P.reflection;
     DP2_POST_STATE.bloom      = P.bloom;
     DP2_RENDER_PIPELINE.syncToolbarButtons();
     DP2_RENDER_PIPELINE.resize();
@@ -17831,10 +17912,10 @@ function tick(){
   updateCampusLife(t, dt);
   if(typeof CANTEEN_SYSTEM !== 'undefined') CANTEEN_SYSTEM.update(t, dt);
 
-  // PERF-PASS: 喷泉远距离时降频至每 2 帧更新
+  // PERF-PASS: 喷泉远距离时降频至每 3 帧更新
   const fDistX = camera.position.x - 40, fDistZ = camera.position.z + 360;
   const fNear = (fDistX * fDistX + fDistZ * fDistZ) < 220 * 220;
-  if(fNear || (PERF_STATE.frameIdx & 1) === 0){
+  if(fNear || (PERF_STATE.frameIdx % 3) === 0){
     for(let fi = 0; fi < ANIM_FOUNTAINS.length; fi++){
       const FN = ANIM_FOUNTAINS[fi], p = FN.phase;
       const pulse = 0.88 + Math.sin(t*3.1 + p)*0.12 + Math.sin(t*5.7 + p)*0.05;
