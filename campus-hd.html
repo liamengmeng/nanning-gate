@@ -281,6 +281,10 @@
 <script>
 (function(){
 'use strict';
+if(typeof THREE === 'undefined'){
+  console.error('[CampusHD] Three.js (lib/three.min.js) 未加载，无法初始化 3D 场景。');
+  return;
+}
 
 /* ============================================================
    南宁学院 · 全校园漫游版
@@ -8917,7 +8921,14 @@ function buildCampusLandscapeGroup(){
     const tex = new THREE.Texture(ph);
     tex.encoding = THREE.sRGBEncoding;
     tex.anisotropy = MAX_ANISO;
+    if(!dataUrl || typeof dataUrl !== 'string'){
+      console.warn('[CampusHD] 低模树贴图数据缺失，已跳过贴图加载');
+      return tex;
+    }
     const img = new Image();
+    img.onerror = function(){
+      console.warn('[CampusHD] 低模树内嵌贴图解码失败，保持占位纹理');
+    };
     img.onload = function(){
       if(tintRgb){
         // 保留原始高精叶片剪影与明暗层次，干净染色为桃花粉 / 风铃木金 / 木棉红！
@@ -8959,41 +8970,66 @@ function buildCampusLandscapeGroup(){
     blossomRed: { low: 0, medium: 0, high: 0 },
     w: { low: 0, medium: 0, high: 0 }
   };
-  const HAS_FBX_TREE = !!(typeof window !== 'undefined' && window.LOWPOLY_TREE_DATA && window.LOWPOLY_TREE_DATA.trunkPos);
+  let HAS_FBX_TREE = !!(
+    typeof window !== 'undefined' &&
+    window.LOWPOLY_TREE_DATA &&
+    window.LOWPOLY_TREE_DATA.trunkPos &&
+    window.LOWPOLY_TREE_DATA.trunkNorm &&
+    window.LOWPOLY_TREE_DATA.leafPos &&
+    window.LOWPOLY_TREE_DATA.leafNorm &&
+    window.LOWPOLY_TREE_DATA.leafUv &&
+    window.LOWPOLY_TREE_DATA.texLeaf04 &&
+    window.LOWPOLY_TREE_DATA.texLeaf10
+  );
   if(HAS_FBX_TREE){
-    const TD = window.LOWPOLY_TREE_DATA;
-    const fbxTrunkGeo = new THREE.BufferGeometry();
-    fbxTrunkGeo.setAttribute('position', new THREE.Float32BufferAttribute(TD.trunkPos, 3));
-    fbxTrunkGeo.setAttribute('normal',   new THREE.Float32BufferAttribute(TD.trunkNorm, 3));
-    // 为 Blender 分叉树干生成柱面 UV，使树皮纹理自然贴合并兼容 PBR 材质！
-    const tUv = new Float32Array((TD.trunkPos.length / 3) * 2);
-    for(let i = 0, j = 0; i < TD.trunkPos.length; i += 3, j += 2){
-      tUv[j]   = Math.atan2(TD.trunkPos[i], TD.trunkPos[i+2]) / (Math.PI * 2) + 0.5;
-      tUv[j+1] = TD.trunkPos[i+1] * 2.4;
-    }
-    fbxTrunkGeo.setAttribute('uv', new THREE.BufferAttribute(tUv, 2));
-    const fbxLeafGeo = new THREE.BufferGeometry();
-    fbxLeafGeo.setAttribute('position', new THREE.Float32BufferAttribute(TD.leafPos, 3));
-    fbxLeafGeo.setAttribute('normal',   new THREE.Float32BufferAttribute(TD.leafNorm, 3));
-    fbxLeafGeo.setAttribute('uv',       new THREE.Float32BufferAttribute(TD.leafUv, 2));
+    try {
+      const TD = window.LOWPOLY_TREE_DATA;
+      const fbxTrunkGeo = new THREE.BufferGeometry();
+      fbxTrunkGeo.setAttribute('position', new THREE.Float32BufferAttribute(TD.trunkPos, 3));
+      fbxTrunkGeo.setAttribute('normal',   new THREE.Float32BufferAttribute(TD.trunkNorm, 3));
+      // 为 Blender 分叉树干生成柱面 UV，使树皮纹理自然贴合并兼容 PBR 材质！
+      const tUv = new Float32Array((TD.trunkPos.length / 3) * 2);
+      for(let i = 0, j = 0; i < TD.trunkPos.length; i += 3, j += 2){
+        tUv[j]   = Math.atan2(TD.trunkPos[i], TD.trunkPos[i+2]) / (Math.PI * 2) + 0.5;
+        tUv[j+1] = TD.trunkPos[i+1] * 2.4;
+      }
+      fbxTrunkGeo.setAttribute('uv', new THREE.BufferAttribute(tUv, 2));
+      const fbxLeafGeo = new THREE.BufferGeometry();
+      fbxLeafGeo.setAttribute('position', new THREE.Float32BufferAttribute(TD.leafPos, 3));
+      fbxLeafGeo.setAttribute('normal',   new THREE.Float32BufferAttribute(TD.leafNorm, 3));
+      fbxLeafGeo.setAttribute('uv',       new THREE.Float32BufferAttribute(TD.leafUv, 2));
 
-    const fbxLeafMat = (tex) => new THREE.MeshLambertMaterial({
-      map: tex, alphaTest: 0.38, side: THREE.DoubleSide
-    });
-    const matFbxTrunk = new THREE.MeshLambertMaterial({ color: 0xe6d6c4, map: texBark });
-    fbxTrunkBatch = createRotBatcher(fbxTrunkGeo, { trunk: matFbxTrunk });
-    fbxLeafBatch  = createRotBatcher(fbxLeafGeo, {
-      camphorDark:   fbxLeafMat(loadEmbeddedTex(TD.texLeaf04, null)),
-      camphorBright: fbxLeafMat(loadEmbeddedTex(TD.texLeaf10, null)),
-      blossomPink:   fbxLeafMat(loadEmbeddedTex(TD.texLeaf04, [242, 134, 178])),
-      blossomYellow: fbxLeafMat(loadEmbeddedTex(TD.texLeaf10, [248, 206, 46])),
-      blossomRed:    fbxLeafMat(loadEmbeddedTex(TD.texLeaf04, [232, 74, 52]))
-    });
+      const fbxLeafMat = (tex) => new THREE.MeshLambertMaterial({
+        map: tex, alphaTest: 0.38, side: THREE.DoubleSide
+      });
+      const matFbxTrunk = new THREE.MeshLambertMaterial({ color: 0xe6d6c4, map: texBark });
+      fbxTrunkBatch = createRotBatcher(fbxTrunkGeo, { trunk: matFbxTrunk });
+      fbxLeafBatch  = createRotBatcher(fbxLeafGeo, {
+        camphorDark:   fbxLeafMat(loadEmbeddedTex(TD.texLeaf04, null)),
+        camphorBright: fbxLeafMat(loadEmbeddedTex(TD.texLeaf10, null)),
+        blossomPink:   fbxLeafMat(loadEmbeddedTex(TD.texLeaf04, [242, 134, 178])),
+        blossomYellow: fbxLeafMat(loadEmbeddedTex(TD.texLeaf10, [248, 206, 46])),
+        blossomRed:    fbxLeafMat(loadEmbeddedTex(TD.texLeaf04, [232, 74, 52]))
+      });
+    } catch(err){
+      console.warn('[CampusHD] 低模树资产初始化失败，已降级回退至程序化树木:', err);
+      HAS_FBX_TREE = false;
+      fbxTrunkBatch = null;
+      fbxLeafBatch = null;
+    }
+  } else {
+    console.warn('[CampusHD] 未检测到 lib/lowpoly_tree_data.js 或数据不完整，已自动回退至程序化树木');
   }
-  // 棕榈树叶升级为低模树包内的真实羽状棕榈贴图 0012.png！
-  const matPalmFrond = HAS_FBX_TREE
-    ? new THREE.MeshLambertMaterial({ map: loadEmbeddedTex(window.LOWPOLY_TREE_DATA.texPalm12, null), alphaTest: 0.35, side: THREE.DoubleSide })
-    : leafMat(makeLeafTex(['#3d7e2a','#549c36','#6fb442'], null, 'palm'));
+  // 棕榈树叶升级为低模树包内的真实羽状棕榈贴图 0012.png（缺失时自动回退程序化棕榈叶）
+  let matPalmFrond;
+  try {
+    matPalmFrond = (HAS_FBX_TREE && window.LOWPOLY_TREE_DATA && window.LOWPOLY_TREE_DATA.texPalm12)
+      ? new THREE.MeshLambertMaterial({ map: loadEmbeddedTex(window.LOWPOLY_TREE_DATA.texPalm12, null), alphaTest: 0.35, side: THREE.DoubleSide })
+      : leafMat(makeLeafTex(['#3d7e2a','#549c36','#6fb442'], null, 'palm'));
+  } catch(err){
+    console.warn('[CampusHD] 棕榈贴图初始化失败，已回退程序化棕榈叶:', err);
+    matPalmFrond = leafMat(makeLeafTex(['#3d7e2a','#549c36','#6fb442'], null, 'palm'));
+  }
   const matGrassBlade    = leafMat(makeGrassBladeTex(false));
   const matGrassFlower   = leafMat(makeGrassBladeTex(true));
   const matSoil          = new THREE.MeshLambertMaterial({map:texSoil});
@@ -14382,6 +14418,7 @@ const SNOW_UNIFORMS = {
 };
 const SNOW_MAT_RECORDS = [];
 const SNOW_PARTICLES = (function buildWinterSnowParticles(){
+  try {
   const MAX_SNOW = 3200;
   let sSeed = 20261225;
   function sRnd(){ sSeed = (sSeed * 1664525 + 1013904223) >>> 0; return sSeed / 4294967296; }
@@ -14487,6 +14524,10 @@ const SNOW_PARTICLES = (function buildWinterSnowParticles(){
     if(points.visible) uniforms.uCamPos.value.copy(camPos);
   }
   return { points: points, setTier: setTier, setActive: setActive, update: update };
+  } catch(err){
+    console.warn('[CampusHD] 飘雪粒子系统初始化失败，已降级跳过:', err);
+    return { points: { visible: false }, setTier: function(){}, setActive: function(){}, update: function(){} };
+  }
 })();
 /* === WINTER-SNOW END === */
 
@@ -15254,7 +15295,7 @@ function upgradeCampusToPBR(){
     }
   });
 }
-upgradeCampusToPBR();
+try { upgradeCampusToPBR(); } catch(err){ console.warn('[CampusHD] PBR 材质升级阶段异常，已降级继续:', err); }
 /* === PERF-PASS: 按画质档位 O(1) 动态调节低模树实例数量与阴影投射（零额外 DrawCall） === */
 function applyTreeQualityTier(tierKey){
   const P = PERF_PRESETS[tierKey] || PERF_PRESETS.medium;
@@ -15289,6 +15330,7 @@ for(let i = 0; i < DP2_NOCAST_MESHES.length; i++){
 
 /* === DETAIL-PASS-2 + PERF-PASS + WINTER-SNOW: GPU 顶点风吹摆动 + 草坪远距平滑收缩 + 全校地面/屋顶/树冠积雪材质混合 === */
 (function applyDetailPass2WindShaders(){
+  try {
   const patchedMats = new Set();
   const SNOW_FRAG_COMMON = `
     uniform float uSnowAmt;
@@ -15504,6 +15546,9 @@ for(let i = 0; i < DP2_NOCAST_MESHES.length; i++){
       }
     }
   });
+  } catch(err){
+    console.warn('[CampusHD] 风动/积雪着色器注入异常，已降级跳过:', err);
+  }
 })();
 
 /* ============================================================
@@ -15515,6 +15560,7 @@ const PERF_REFL_HIDE_LIST = [];
 let PERF_GPU_FLAGS_ACTIVE = false;
 
 (function applyPerfPassGeometryAndGPUFlags(){
+  try {
   // 1. 升旗台 3 面主旗帜迁移至 GPU 顶点着色器（彻底消除 tick() 逐帧 CPU 顶点循环与 computeVertexNormals！）
   try {
     let patchedFlags = 0;
@@ -15874,8 +15920,11 @@ let PERF_GPU_FLAGS_ACTIVE = false;
       parent.remove(im);
     }
   })();
+  } catch(err){
+    console.warn('[CampusHD] 几何合批/LOD 初始化异常，已降级跳过:', err);
+  }
 })();
-applyTreeQualityTier(PERF_STATE.tier);
+try { applyTreeQualityTier(PERF_STATE.tier); } catch(err){ console.warn('[CampusHD] 树木画质档位应用异常:', err); }
 
 let _perfLastLodX = 1e9, _perfLastLodY = 1e9, _perfLastLodZ = 1e9;
 function updatePerfLOD(camPos, force){
@@ -15918,6 +15967,7 @@ const DP2_POST_STATE = {
   bloomThreshold: 0.98,
   bloomStrength: 0.34
 };
+let DP2_RENDER_PIPELINE = null;
 function DP2_POST_SYNC_MOOD(moodIdx, M){
   DP2_POST_STATE.exposure = M.exposure;
   DP2_POST_STATE.bloomThreshold = moodIdx === 0 ? 1.18 : (moodIdx === 1 ? 0.98 : (moodIdx === 3 ? 1.28 : 0.84));
@@ -15991,7 +16041,7 @@ let _wasSnowMode = false;
 function applySnowMode(isSnow){
   SNOW_UNIFORMS.uSnowAmt.value = isSnow ? 1.0 : 0.0;
   WATER_SHADER_UNIFORMS.uIceAmt.value = isSnow ? 1.0 : 0.0;
-  SNOW_PARTICLES.setActive(isSnow);
+  if(SNOW_PARTICLES && SNOW_PARTICLES.setActive) SNOW_PARTICLES.setActive(isSnow);
   // 雪景薄冰默认自动暂停实时湖面镜像反射（省去整轮全场景反射 Pass），切回时自动恢复
   if(isSnow && !_wasSnowMode){
     _snowPrevRefl = DP2_POST_STATE.reflection;
@@ -16000,7 +16050,7 @@ function applySnowMode(isSnow){
     DP2_POST_STATE.reflection = _snowPrevRefl && !!PERF_STATE.preset.reflection;
   }
   _wasSnowMode = isSnow;
-  if(typeof DP2_RENDER_PIPELINE !== 'undefined' && DP2_RENDER_PIPELINE.syncToolbarButtons){
+  if(DP2_RENDER_PIPELINE && DP2_RENDER_PIPELINE.syncToolbarButtons){
     DP2_RENDER_PIPELINE.syncToolbarButtons();
   }
   // 室外地面/草坪贴花在雪景下减弱雨后镜面反射并淡出绿草斑块，切回时完全复原
@@ -16103,7 +16153,7 @@ function applyLightingMood(idx){
     btnS.textContent = on ? '🌓 阴影:开' : '🌓 阴影:关';
   });
 })();
-applyLightingMood(1);
+try { applyLightingMood(1); } catch(err){ console.warn('[CampusHD] 初始光影模式应用异常，已降级继续:', err); }
 /* === HD-UPGRADE END: 程序化 PBR 纹理、湿润反射、树木色阶与黄昏光影 === */
 
 // 实时驱动 2 辆校园观光小白车巡游 & 8 只不孤湖上空盘旋白鹭群！（PERF-PASS: 飞鸟按画质档降频）
@@ -16259,11 +16309,13 @@ document.addEventListener('pointerlockerror', ()=>{
   updateHelpBar();
 });
 
+let CANTEEN_SYSTEM = null;
+
 addEventListener('keydown', e=>{
   if(canteenOpen){
     if(e.code==='Escape'){
       e.preventDefault();
-      if(typeof CANTEEN_SYSTEM !== 'undefined') CANTEEN_SYSTEM.close();
+      if(CANTEEN_SYSTEM) CANTEEN_SYSTEM.close();
     }
     return;
   }
@@ -16275,7 +16327,7 @@ addEventListener('keydown', e=>{
   if(mode==='walk' && !e.repeat){
     if(e.code==='KeyF') setFlyMode(!flyMode);
     if(e.code==='KeyR') resetFov();
-    if(!flyMode && e.code==='KeyE' && !cardOpen && typeof CANTEEN_SYSTEM !== 'undefined' && CANTEEN_SYSTEM.tryOpen()){
+    if(!flyMode && e.code==='KeyE' && !cardOpen && CANTEEN_SYSTEM && CANTEEN_SYSTEM.tryOpen()){
       return;
     }
     if(e.code==='KeyV' || (!flyMode && e.code==='KeyE')) tryOpenNearest();
@@ -16467,7 +16519,7 @@ function enterCampus(v){
   mode='walk';
   document.getElementById('intro').classList.add('hide');
   toolbarEl.classList.add('show');
-  if(typeof CANTEEN_SYSTEM !== 'undefined') CANTEEN_SYSTEM.setHudVisible(true);
+  if(CANTEEN_SYSTEM) CANTEEN_SYSTEM.setHudVisible(true);
   teleportTo(v || VIEWPOINTS[0]);
 }
 function enterIntro(){
@@ -16477,7 +16529,7 @@ function enterIntro(){
   toolbarEl.classList.remove('show');
   crossEl.style.display='none';
   hintEl.style.display='none';
-  if(typeof CANTEEN_SYSTEM !== 'undefined'){
+  if(CANTEEN_SYSTEM){
     CANTEEN_SYSTEM.close();
     CANTEEN_SYSTEM.setHudVisible(false);
   }
@@ -16543,7 +16595,8 @@ const clock = new THREE.Clock();
    DETAIL-PASS-2: 自研湖面真平面反射（镜像相机 Reflector）+ HDR 多级 Bloom/暗角/色差胶片后期管线
    零外部依赖，纯 Three.js r137 WebGLRenderTarget + 全屏四边形着色器实现
    ============================================================ */
-const DP2_RENDER_PIPELINE = (function initDetailPass2RenderPipeline(){
+DP2_RENDER_PIPELINE = (function initDetailPass2RenderPipeline(){
+  try {
   const gl = renderer.getContext();
   const isWebGL2 = !!(renderer.capabilities && renderer.capabilities.isWebGL2);
   const hasHalfFloat = isWebGL2
@@ -16897,8 +16950,8 @@ const DP2_RENDER_PIPELINE = (function initDetailPass2RenderPipeline(){
     // 隐藏水面本身 + 隐藏倒影中不可见的细碎地面/草坪/空调微细节/飘雪粒子 + 保留待更新的阴影标志
     for(let i = 0; i < WATER_MESHES.length; i++) WATER_MESHES[i].visible = false;
     if(window.__dp2LakeSparkles) window.__dp2LakeSparkles.visible = false;
-    const prevSnowVis = SNOW_PARTICLES.points.visible;
-    SNOW_PARTICLES.points.visible = false;
+    const prevSnowVis = (SNOW_PARTICLES && SNOW_PARTICLES.points) ? SNOW_PARTICLES.points.visible : false;
+    if(SNOW_PARTICLES && SNOW_PARTICLES.points) SNOW_PARTICLES.points.visible = false;
     for(let i = 0; i < PERF_REFL_HIDE_LIST.length; i++){
       if(PERF_REFL_HIDE_LIST[i].lodVis) PERF_REFL_HIDE_LIST[i].mesh.visible = false;
     }
@@ -16919,7 +16972,7 @@ const DP2_RENDER_PIPELINE = (function initDetailPass2RenderPipeline(){
     renderer.shadowMap.needsUpdate = prevNeedsShadow;
     for(let i = 0; i < WATER_MESHES.length; i++) WATER_MESHES[i].visible = true;
     if(window.__dp2LakeSparkles) window.__dp2LakeSparkles.visible = true;
-    SNOW_PARTICLES.points.visible = prevSnowVis;
+    if(SNOW_PARTICLES && SNOW_PARTICLES.points) SNOW_PARTICLES.points.visible = prevSnowVis;
     for(let i = 0; i < PERF_REFL_HIDE_LIST.length; i++){
       if(PERF_REFL_HIDE_LIST[i].lodVis) PERF_REFL_HIDE_LIST[i].mesh.visible = true;
     }
@@ -17055,12 +17108,24 @@ const DP2_RENDER_PIPELINE = (function initDetailPass2RenderPipeline(){
   DP2_POST_SYNC_MOOD(curLightIdx, LIGHTING_MODES[curLightIdx]);
   syncToolbarButtons();
   return { render: renderFrame, resize: resize, syncToolbarButtons: syncToolbarButtons };
+  } catch(err){
+    console.warn('[CampusHD] 后期/反射渲染管线初始化失败，已降级为直接渲染:', err);
+    return {
+      render: function(){
+        renderer.setRenderTarget(null);
+        renderer.render(scene, camera);
+      },
+      resize: function(){},
+      syncToolbarButtons: function(){}
+    };
+  }
 })();
 
 /* ============================================================
    玩法系统：食堂打饭（交互触发 + 4窗口点餐界面 + 校园币/饱食度数值 + 低模排队NPC与飘字反馈）
    ============================================================ */
-const CANTEEN_SYSTEM = (function initCanteenSystem(){
+CANTEEN_SYSTEM = (function initCanteenSystem(){
+  try {
   /* ---- 1. 从现有建筑数据 B / B_ROT 定位食堂交互点（不新编坐标、不改建筑） ---- */
   function buildCanteenSpot(key, label, triggerRadiusW){
     const b = B[key];
@@ -17592,6 +17657,18 @@ const CANTEEN_SYSTEM = (function initCanteenSystem(){
     setQualityTier: setQualityTier,
     isNear: function(){ return !!state.nearSpot; }
   };
+  } catch(err){
+    console.warn('[CampusHD] 食堂打饭系统初始化失败，已降级跳过:', err);
+    return {
+      update: function(){},
+      tryOpen: function(){ return false; },
+      open: function(){ return false; },
+      close: function(){},
+      setHudVisible: function(){},
+      setQualityTier: function(){},
+      isNear: function(){ return false; }
+    };
+  }
 })();
 
 /* ============================================================
@@ -17637,14 +17714,14 @@ const PERF_CONTROLLER = (function initPerfController(){
     _snowPrevRefl = P.reflection;
     DP2_POST_STATE.reflection = (curLightIdx === SNOW_LIGHT_IDX) ? false : P.reflection;
     DP2_POST_STATE.bloom      = P.bloom;
-    DP2_RENDER_PIPELINE.syncToolbarButtons();
-    DP2_RENDER_PIPELINE.resize();
+    if(DP2_RENDER_PIPELINE && DP2_RENDER_PIPELINE.syncToolbarButtons) DP2_RENDER_PIPELINE.syncToolbarButtons();
+    if(DP2_RENDER_PIPELINE && DP2_RENDER_PIPELINE.resize) DP2_RENDER_PIPELINE.resize();
     markReflDirty();
 
     // 4. 立即刷新低模树数量/阴影 + 飘雪粒子档位 + 食堂排队 NPC 数量 + LOD 距离裁剪与草坪淡出距离
     if(typeof applyTreeQualityTier === 'function') applyTreeQualityTier(P.key);
-    SNOW_PARTICLES.setTier(P.key);
-    if(typeof CANTEEN_SYSTEM !== 'undefined') CANTEEN_SYSTEM.setQualityTier(P.key);
+    if(SNOW_PARTICLES && SNOW_PARTICLES.setTier) SNOW_PARTICLES.setTier(P.key);
+    if(CANTEEN_SYSTEM && CANTEEN_SYSTEM.setQualityTier) CANTEEN_SYSTEM.setQualityTier(P.key);
     PERF_STATE.lodDirty = true;
     updatePerfLOD(camera.position, true);
 
@@ -17831,7 +17908,7 @@ function tick(){
 
     /* 4. 接近地标提示（PERF-PASS: 降频至每 6 帧 + 纯 for 循环 + DOM 状态缓存） */
     if(!cardOpen && !canteenOpen && (PERF_STATE.frameIdx % 6 === 0)){
-      if(typeof CANTEEN_SYSTEM !== 'undefined' && CANTEEN_SYSTEM.isNear()){
+      if(CANTEEN_SYSTEM && CANTEEN_SYSTEM.isNear()){
         if(_lastHintVis){ hintEl.style.display = 'none'; _lastHintVis = false; }
       } else {
         let best = -1, bdSq = 35 * 35;
@@ -17910,7 +17987,7 @@ function tick(){
   }
   updateBlackSwans(t, dt);
   updateCampusLife(t, dt);
-  if(typeof CANTEEN_SYSTEM !== 'undefined') CANTEEN_SYSTEM.update(t, dt);
+  if(CANTEEN_SYSTEM && CANTEEN_SYSTEM.update) CANTEEN_SYSTEM.update(t, dt);
 
   // PERF-PASS: 喷泉远距离时降频至每 3 帧更新
   const fDistX = camera.position.x - 40, fDistZ = camera.position.z + 360;
@@ -17950,16 +18027,17 @@ function tick(){
     }
   }
   if(typeof DP2_UPDATE_ATMOSPHERE === 'function') DP2_UPDATE_ATMOSPHERE(t, dt);
-  SNOW_PARTICLES.update(camera.position);
+  if(SNOW_PARTICLES && SNOW_PARTICLES.update) SNOW_PARTICLES.update(camera.position);
 
-  DP2_RENDER_PIPELINE.render(t);
+  if(DP2_RENDER_PIPELINE && DP2_RENDER_PIPELINE.render) DP2_RENDER_PIPELINE.render(t);
+  else renderer.render(scene, camera);
   PERF_CONTROLLER.onFrame(nowPerf);
 }
 addEventListener('resize', function(){
   camera.aspect = innerWidth/innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-  DP2_RENDER_PIPELINE.resize();
+  if(DP2_RENDER_PIPELINE && DP2_RENDER_PIPELINE.resize) DP2_RENDER_PIPELINE.resize();
 });
 tick();
 
