@@ -372,14 +372,14 @@ const B = {
   xingongke:      [188,390,294,458],    // 新工科大楼
   dongmeng:       [188,506,294,574],    // 广西中国-东盟综合交通国际联合重点实验室
   huada:          [356,340,396,476],    // 华大产业学院（加宽至 31m 真实教学楼进深）
-  track:          [442,283,578,538],    // 田径运动场（标准400m跑道）
+  track:          [442,283,578,538],    // 田径运动场（标准400m完整闭合跑道）
   stand:          [398,312,422,506],    // 看台（跑道西侧）
-  soccer5:        [636,286,735,372],    // 5人制足球场
-  basketballN:    [638,386,733,470],    // 篮球场（北）
-  volleyball:     [638,478,733,538],    // 排球场
-  tennis:         [752,422,808,516],    // 网球场
+  soccer5:        [634,274,736,372],    // 5人制足球场（2片南北排列，对照卫星影像）
+  basketballN:    [634,378,736,488],    // 篮球场（北，3列×2行=6片，对照卫星影像）
+  volleyball:     [634,492,736,538],    // 排球场（4列×1行=4片蓝红场，对照卫星影像）
+  tennis:         [746,404,796,538],    // 网球场（1列×2行=2片蓝红场，对照卫星影像）
   training:       [834,410,908,518],    // 体育训练馆
-  basketballW:    [372,592,498,706],    // 篮球场（西，实景 13 蓝红多片球场）
+  basketballW:    [368,574,502,724],    // 篮球场（西，5列×3行=15片蓝红标准球场，对照卫星影像）
   gym:            [567,580,714,675],    // 体育馆（宝鼎造型）
   pool:           [792,580,834,670],    // 游泳池
   activity:       [840,596,938,672],    // 学生活动中心
@@ -5794,7 +5794,7 @@ function buildSportsZoneGroup(){
     if(rotY) m.rotation.y = rotY;
     g.add(m);
   }
-  function addFencePerimeter(x1, x2, z1, z2, fh, gateSide){
+  function addFencePerimeter(x1, x2, z1, z2, fh, gateSide, skipSide){
     const sides = [
       {a:[x1,z1], b:[x2,z1], key:'N'},
       {a:[x1,z2], b:[x2,z2], key:'S'},
@@ -5802,6 +5802,7 @@ function buildSportsZoneGroup(){
       {a:[x2,z1], b:[x2,z2], key:'E'}
     ];
     sides.forEach(s=>{
+      if(skipSide && s.key === skipSide) return;
       const dx=s.b[0]-s.a[0], dz=s.b[1]-s.a[1], len=Math.hypot(dx,dz);
       const ang = Math.atan2(dx, dz);
       const mx=(s.a[0]+s.b[0])/2, mz=(s.a[1]+s.b[1])/2;
@@ -5834,71 +5835,128 @@ function buildSportsZoneGroup(){
 
   /* ---- 1. 标准 400m 田径运动场 + 10级阶梯大看台 + 4座高杆灯塔 + 华大产业学院 ---- */
   (function buildTrackComplex(){
+    try {
     const r = rectPx(B.track[0], B.track[1], B.track[2], B.track[3]);
     const cx = (r[0]+r[2])/2, cz = (r[1]+r[3])/2;
-    const W = r[2] - r[0], D = r[3] - r[1];         // ~84m × 158m
+    const W = r[2] - r[0], D = r[3] - r[1];         // ~84.3m × 158.1m
+    const planeW = W + 4, planeD = D + 4;           // ~88.3m × 162.1m
 
-    // 高清 1024×1024 田径场整体俯视贴图（8道深红跑道 + 清晰白分道线 + 条纹绿茵足球场 + 禁区中圈）
-    const texTrackAll = makeGateCanvas(1024, 1024, (c,w,h)=>{
-      c.fillStyle = '#6da056'; c.fillRect(0,0,w,h);
-      const cx0 = w/2, cy0 = h/2;
-      const rx = w*0.46, straightHalf = h*0.24;
-      function stadiumPath(radX, stH){
+    // 高清 1024×2048 田径场整体俯视贴图（按真实世界米数比例绘制，杜绝旧 1024×1024 画布裁切南北弯道与纵横拉伸！）
+    const marginM = 2.8;
+    const outerR = (planeW - marginM * 2) * 0.5;                // 外圈弯道半径 (~41.36m)
+    const stHalf = Math.max(8, (planeD - marginM * 2) * 0.5 - outerR); // 半直道长 (~36.89m)
+    const laneCount = 8;
+    const laneW = 1.18;                                         // 单道宽，8道合计 9.44m
+    const innerR = outerR - laneCount * laneW;                  // 内圈半径 (~31.92m)
+    const pitchW = innerR * 1.72;                               // 足球场宽 (~54.9m)
+    const pitchD = stHalf * 2.18;                               // 足球场长 (~80.4m)，南北留出半圆田赛助跑区
+
+    const texTrackAll = makeGateCanvas(1024, 2048, (c,w,h)=>{
+      const sx = w / planeW, sy = h / planeD;
+      const cx0 = w * 0.5, cy0 = h * 0.5;
+      // 外围与跑道周边草皮底色
+      c.fillStyle = '#5f8f4a'; c.fillRect(0, 0, w, h);
+
+      function stadiumPathM(radM, stM){
+        const rx = radM * sx, ry = radM * sy, sh = stM * sy;
         c.beginPath();
-        c.arc(cx0, cy0 - stH, radX, Math.PI, 0, false);
-        c.lineTo(cx0 + radX, cy0 + stH);
-        c.arc(cx0, cy0 + stH, radX, 0, Math.PI, false);
+        c.ellipse(cx0, cy0 - sh, rx, ry, 0, Math.PI, 0, false);
+        c.lineTo(cx0 + rx, cy0 + sh);
+        c.ellipse(cx0, cy0 + sh, rx, ry, 0, 0, Math.PI, false);
         c.closePath();
       }
-      // 跑道外红胶面
-      stadiumPath(rx, straightHalf);
-      c.fillStyle = '#bc3f2f'; c.fill();
-      // 8 条白色跑道分道线
-      c.strokeStyle = 'rgba(255,255,255,0.82)'; c.lineWidth = 2.6;
-      for(let ln = 0; ln <= 8; ln++){
-        stadiumPath(rx - ln * 16.5, straightHalf);
+
+      // 跑道外缘浅灰排水沟收边
+      stadiumPathM(outerR + 0.9, stHalf);
+      c.fillStyle = '#9aa0a2'; c.fill();
+
+      // 8道深红塑胶跑道主面（完整闭合南北弯道）
+      stadiumPathM(outerR, stHalf);
+      c.fillStyle = '#ba4232'; c.fill();
+
+      // 9条白色分道线（外边界 + 7条内分道线 + 内边界，清晰可辨）
+      c.strokeStyle = 'rgba(255,255,255,0.88)';
+      for(let ln = 0; ln <= laneCount; ln++){
+        c.lineWidth = (ln === 0 || ln === laneCount) ? 3.2 : 2.1;
+        stadiumPathM(outerR - ln * laneW, stHalf);
         c.stroke();
       }
-      // 起跑/终点横线
-      c.lineWidth = 4;
+
+      // 西侧直道（主席台前）终点横线与起跑线标线
+      const westOuterX = cx0 - outerR * sx;
+      const westInnerX = cx0 - innerR * sx;
+      c.strokeStyle = 'rgba(255,255,255,0.92)';
+      c.lineWidth = 4.2;
       c.beginPath();
-      c.moveTo(cx0 - rx, cy0 + straightHalf*0.85);
-      c.lineTo(cx0 - rx + 8*16.5, cy0 + straightHalf*0.85);
+      c.moveTo(westOuterX, cy0 + stHalf * 0.82 * sy);
+      c.lineTo(westInnerX, cy0 + stHalf * 0.82 * sy);
       c.stroke();
-      // 内部半圆区（红胶助跑区）+ 中央绿茵足球场（草坪深浅横条）
-      const inRx = rx - 8*16.5 - 6;
-      stadiumPath(inRx, straightHalf);
-      c.fillStyle = '#559640'; c.fill();
-      const fw = inRx * 1.72, fh = straightHalf * 2.55;
-      const fx = cx0 - fw/2, fy = cy0 - fh/2;
-      for(let s = 0; s < 14; s++){
-        c.fillStyle = s%2 ? '#4a8e38' : '#579c43';
-        c.fillRect(fx, fy + s*(fh/14), fw, fh/14);
+      c.lineWidth = 2.6;
+      c.beginPath();
+      c.moveTo(westOuterX, cy0 - stHalf * 0.82 * sy);
+      c.lineTo(westInnerX, cy0 - stHalf * 0.82 * sy);
+      c.stroke();
+
+      // 内部半圆田赛助跑区（红胶半圆区，对照卫星影像南北两端红胶D区）
+      stadiumPathM(innerR - 0.35, stHalf);
+      c.fillStyle = '#ad4334'; c.fill();
+      c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 2.2;
+      c.beginPath();
+      c.ellipse(cx0, cy0 - stHalf * sy, (innerR - 3.5) * sx, (innerR - 3.5) * sy, 0, Math.PI * 1.15, Math.PI * 1.85, false);
+      c.stroke();
+      c.beginPath();
+      c.ellipse(cx0, cy0 + stHalf * sy, (innerR - 3.5) * sx, (innerR - 3.5) * sy, 0, Math.PI * 0.15, Math.PI * 0.85, false);
+      c.stroke();
+
+      // 中央绿茵足球场（外圈缓冲区 + 14道深浅草坪条纹）
+      const bufW = (pitchW + 4.5) * sx, bufH = (pitchD + 4.5) * sy;
+      c.fillStyle = '#4f913d';
+      c.fillRect(cx0 - bufW * 0.5, cy0 - bufH * 0.5, bufW, bufH);
+
+      const fw = pitchW * sx, fh = pitchD * sy;
+      const fx = cx0 - fw * 0.5, fy = cy0 - fh * 0.5;
+      const stripes = 14;
+      for(let s = 0; s < stripes; s++){
+        c.fillStyle = s % 2 ? '#478b36' : '#579d43';
+        c.fillRect(fx, fy + s * (fh / stripes), fw, fh / stripes + 0.5);
       }
-      // 标准足球场白线（边线、中线、中圈、南北大小禁区、点球点）
-      c.strokeStyle = '#ffffff'; c.lineWidth = 4.5;
+
+      // 标准足球场白线（边线、中线、中圈、开球点、南北大小禁区、点球点、罚球弧）
+      c.strokeStyle = '#ffffff'; c.lineWidth = 4.0;
       c.strokeRect(fx, fy, fw, fh);
-      c.beginPath(); c.moveTo(fx, cy0); c.lineTo(fx+fw, cy0); c.stroke();
-      c.beginPath(); c.arc(cx0, cy0, fw*0.16, 0, Math.PI*2); c.stroke();
-      c.strokeRect(cx0 - fw*0.30, fy, fw*0.60, fh*0.14);
-      c.strokeRect(cx0 - fw*0.14, fy, fw*0.28, fh*0.055);
-      c.strokeRect(cx0 - fw*0.30, fy + fh - fh*0.14, fw*0.60, fh*0.14);
-      c.strokeRect(cx0 - fw*0.14, fy + fh - fh*0.055, fw*0.28, fh*0.055);
+      c.beginPath(); c.moveTo(fx, cy0); c.lineTo(fx + fw, cy0); c.stroke();
+      c.beginPath(); c.ellipse(cx0, cy0, 7.6 * sx, 7.6 * sy, 0, 0, Math.PI * 2); c.stroke();
+      c.fillStyle = '#ffffff';
+      c.beginPath(); c.arc(cx0, cy0, 4.5, 0, Math.PI * 2); c.fill();
+
+      const penW = fw * 0.60, penH = fh * 0.16;
+      const goalW = fw * 0.28, goalH = fh * 0.058;
+      // 北禁区 + 球门区 + 点球点 + 罚球弧
+      c.strokeRect(cx0 - penW * 0.5, fy, penW, penH);
+      c.strokeRect(cx0 - goalW * 0.5, fy, goalW, goalH);
+      c.beginPath(); c.arc(cx0, fy + fh * 0.11, 3.8, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.ellipse(cx0, fy + fh * 0.11, 7.2 * sx, 7.2 * sy, 0, 0.20 * Math.PI, 0.80 * Math.PI); c.stroke();
+      // 南禁区 + 球门区 + 点球点 + 罚球弧
+      c.strokeRect(cx0 - penW * 0.5, fy + fh - penH, penW, penH);
+      c.strokeRect(cx0 - goalW * 0.5, fy + fh - goalH, goalW, goalH);
+      c.beginPath(); c.arc(cx0, fy + fh - fh * 0.11, 3.8, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.ellipse(cx0, fy + fh - fh * 0.11, 7.2 * sx, 7.2 * sy, 0, 1.20 * Math.PI, 1.80 * Math.PI); c.stroke();
     });
     const trackMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(W + 4, D + 4),
+      new THREE.PlaneGeometry(planeW, planeD),
       new THREE.MeshLambertMaterial({map:texTrackAll, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2}));
     trackMesh.rotation.x = -Math.PI/2;
-    trackMesh.position.set(cx, 0.13, cz);
+    trackMesh.position.set(cx, 0.135, cz);
+    trackMesh.renderOrder = 1;
     trackMesh.frustumCulled = false;
     g.add(trackMesh);
 
-    // 南北两座 3D 白色标准足球球门（带球网）
+    // 南北两座 3D 白色标准足球球门（精准对齐贴图球门线，带球网）
     const matNet = new THREE.MeshLambertMaterial({color:0xffffff, transparent:true, opacity:0.35, side:THREE.DoubleSide, depthWrite:false});
     [-1, 1].forEach(dir=>{
-      const gz = cz + dir * (D * 0.31);
-      box(cx-3.8, cx-3.64, 0.13, 2.6, gz-0.08, gz+0.08, matWhite);
-      box(cx+3.64, cx+3.8, 0.13, 2.6, gz-0.08, gz+0.08, matWhite);
+      const gz = cz + dir * (pitchD * 0.5);
+      box(cx-3.8, cx-3.64, 0.135, 2.6, gz-0.08, gz+0.08, matWhite);
+      box(cx+3.64, cx+3.8, 0.135, 2.6, gz-0.08, gz+0.08, matWhite);
       box(cx-3.8, cx+3.8, 2.46, 2.62, gz-0.08, gz+0.08, matWhite);
       const back = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 2.5), matNet);
       back.position.set(cx, 1.38, gz + dir*1.8); g.add(back);
@@ -5918,8 +5976,8 @@ function buildSportsZoneGroup(){
       glow.position.set(lx - cr[0]*0.38, 24.2, lz - cr[1]*0.38);
       glow.lookAt(cx, 6, cz); g.add(glow);
     });
-    // 环绕田径场的绿色运动围网（西侧留出看台，南侧留出入口）
-    addFencePerimeter(r[0]-2.2, r[2]+2.2, r[1]-2.2, r[3]+2.2, 3.0, 'S');
+    // 环绕田径场的绿色运动围网（西侧留出看台开放视野，南侧留出入口）
+    addFencePerimeter(r[0]-2.2, r[2]+2.2, r[1]-2.2, r[3]+2.2, 3.0, 'S', 'W');
 
     // 西侧宏伟 10 级阶梯看台 + 中央主席台 + 悬挑弧形白顶棚（B.stand）
     const s = rectPx(B.stand[0], B.stand[1], B.stand[2], B.stand[3]);
@@ -5970,129 +6028,256 @@ function buildSportsZoneGroup(){
     }
     box(h[0]-0.6, h[2]+0.6, 19.5, 20.6, h[1]-0.6, h[3]+0.6, matLightG);
     addSign(hcx, 6.2, h[3]+0.35, '华大产业学院', 12, 2.2, 0);
+    } catch(err){
+      console.warn('[CampusHD] 田径运动场构建异常，已降级跳过:', err);
+    }
   })();
 
-  /* ---- 2. 西篮球场(6片) + 北篮球场(4片) + 排球/网球/5人制足球场（对照实景 13 蓝场红边 + 20座篮球架） ---- */
+  /* ---- 2. 西篮球场(5×3=15片) + 北篮球场(3×2=6片) + 排球场(4片) + 网球场(2片) + 5人制足球场(2片)（严格对照卫星影像 + InstancedMesh 零增 DrawCall） ---- */
   (function buildCourtsComplex(){
-    // 单片标准篮球场高清贴图（蓝场白线 + 红三秒区/中圈，对照实景 13！）
+    try {
+    // 共享陶土红球场外围缓冲底坪材质（全区所有球场外围共享，PERF-PASS 自动合批为 1 DrawCall）
+    const matApronRed = new THREE.MeshLambertMaterial({color:0xc26352, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1});
+    const matCourtNet = new THREE.MeshLambertMaterial({color:0xffffff, transparent:true, opacity:0.68, side:THREE.DoubleSide, depthWrite:false});
+
+    // 2a. 单片标准篮球场高清贴图（蓝场白线 + 红三秒区/中圈，对照实景 13 & 卫星影像）
     const texOneBball = makeGateCanvas(256, 512, (c,w,h)=>{
-      c.fillStyle = '#c86f5c'; c.fillRect(0,0,w,h);   // 陶土红边区
-      const m = 18;
-      c.fillStyle = '#4f89b8'; c.fillRect(m, m, w-m*2, h-m*2); // 天蓝比赛区
-      // 三秒区（淡红）
-      c.fillStyle = '#c86f5c';
+      c.fillStyle = '#c26352'; c.fillRect(0,0,w,h);
+      const m = 16;
+      c.fillStyle = '#4b82b2'; c.fillRect(m, m, w-m*2, h-m*2);
+      c.fillStyle = '#c26352';
       c.fillRect(w*0.33, m, w*0.34, 88);
       c.fillRect(w*0.33, h-m-88, w*0.34, 88);
-      c.beginPath(); c.arc(w/2, h/2, 28, 0, Math.PI*2); c.fill();
-      // 白色标准标线
+      c.beginPath(); c.arc(w/2, h/2, 26, 0, Math.PI*2); c.fill();
       c.strokeStyle = '#ffffff'; c.lineWidth = 4;
       c.strokeRect(m, m, w-m*2, h-m*2);
       c.beginPath(); c.moveTo(m, h/2); c.lineTo(w-m, h/2); c.stroke();
-      c.beginPath(); c.arc(w/2, h/2, 28, 0, Math.PI*2); c.stroke();
+      c.beginPath(); c.arc(w/2, h/2, 26, 0, Math.PI*2); c.stroke();
       c.strokeRect(w*0.33, m, w*0.34, 88);
       c.strokeRect(w*0.33, h-m-88, w*0.34, 88);
-      // 三分弧线
-      c.beginPath(); c.arc(w/2, m+24, 92, 0.15*Math.PI, 0.85*Math.PI); c.stroke();
-      c.beginPath(); c.arc(w/2, h-m-24, 92, 1.15*Math.PI, 1.85*Math.PI); c.stroke();
+      c.beginPath(); c.arc(w/2, m+24, 90, 0.15*Math.PI, 0.85*Math.PI); c.stroke();
+      c.beginPath(); c.arc(w/2, h-m-24, 90, 1.15*Math.PI, 1.85*Math.PI); c.stroke();
     });
     const matBball = new THREE.MeshLambertMaterial({map:texOneBball, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2});
 
-    function addHoop(hx, hz, faceDirZ){
-      // 绿色底座与立柱 + 斜臂 + 透明玻璃篮板 + 橙色篮筐（对照实景 13 绿柱透明篮板！）
-      box(hx-0.42, hx+0.42, 0.12, 0.72, hz-0.65, hz+0.65, matPole);
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 3.3, 6), matPole);
-      post.position.set(hx, 1.8, hz); g.add(post);
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 1.35), matPole);
-      arm.position.set(hx, 3.25, hz + faceDirZ*0.65); g.add(arm);
-      const board = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.08, 0.06), matGlassBk);
-      board.position.set(hx, 3.32, hz + faceDirZ*1.32); g.add(board);
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.03, 6, 12), matOrange);
-      rim.rotation.x = Math.PI/2;
-      rim.position.set(hx, 3.05, hz + faceDirZ*1.60); g.add(rim);
-    }
+    // 2b. 单片标准排球场高清贴图（蓝场红边 + 白边线/中线/三米进攻线，对照卫星影像）
+    const texOneVolley = makeGateCanvas(256, 512, (c,w,h)=>{
+      c.fillStyle = '#c26352'; c.fillRect(0,0,w,h);
+      const mx = 22, my = 32;
+      c.fillStyle = '#4c86b5'; c.fillRect(mx, my, w-mx*2, h-my*2);
+      c.strokeStyle = '#ffffff'; c.lineWidth = 4;
+      c.strokeRect(mx, my, w-mx*2, h-my*2);
+      c.beginPath(); c.moveTo(mx, h*0.5); c.lineTo(w-mx, h*0.5); c.stroke();
+      // 两侧三米进攻线
+      const atk = (h - my*2) * (3 / 18);
+      c.lineWidth = 3;
+      c.beginPath();
+      c.moveTo(mx, h*0.5 - atk); c.lineTo(w-mx, h*0.5 - atk);
+      c.moveTo(mx, h*0.5 + atk); c.lineTo(w-mx, h*0.5 + atk);
+      c.stroke();
+    });
+    const matVolley = new THREE.MeshLambertMaterial({map:texOneVolley, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2});
 
-    function buildBballGrid(key, cols, rows){
+    // 2c. 单片标准网球场高清贴图（蓝场红边 + 双打/单打边线/发球区白线，对照卫星影像）
+    const texOneTennis = makeGateCanvas(256, 512, (c,w,h)=>{
+      c.fillStyle = '#c26352'; c.fillRect(0,0,w,h);
+      const mx = 34, my = 48;
+      const cw = w - mx*2, ch = h - my*2;
+      c.fillStyle = '#3d79a6'; c.fillRect(mx, my, cw, ch);
+      c.strokeStyle = '#ffffff'; c.lineWidth = 3.5;
+      // 双打外框
+      c.strokeRect(mx, my, cw, ch);
+      // 单打内边线（左右内缩 12.5%）
+      const sOff = cw * 0.125;
+      c.beginPath();
+      c.moveTo(mx + sOff, my); c.lineTo(mx + sOff, my + ch);
+      c.moveTo(mx + cw - sOff, my); c.lineTo(mx + cw - sOff, my + ch);
+      // 中网线 + 南北发球线 + 中发球线
+      c.moveTo(mx - 6, h*0.5); c.lineTo(mx + cw + 6, h*0.5);
+      const srv = ch * 0.27;
+      c.moveTo(mx + sOff, h*0.5 - srv); c.lineTo(mx + cw - sOff, h*0.5 - srv);
+      c.moveTo(mx + sOff, h*0.5 + srv); c.lineTo(mx + cw - sOff, h*0.5 + srv);
+      c.moveTo(w*0.5, h*0.5 - srv); c.lineTo(w*0.5, h*0.5 + srv);
+      c.stroke();
+    });
+    const matTennis = new THREE.MeshLambertMaterial({map:texOneTennis, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2});
+
+    // 2d. 单片五人制足球场高清贴图（条纹翠绿草坪 + 白边线/中圈/东西禁区，东西朝向）
+    const texOneSoccer5 = makeGateCanvas(512, 256, (c,w,h)=>{
+      const stripes = 12;
+      for(let s = 0; s < stripes; s++){
+        c.fillStyle = s % 2 ? '#4a8f3a' : '#589e45';
+        c.fillRect(s * (w / stripes), 0, w / stripes + 1, h);
+      }
+      const mx = 16, my = 14;
+      c.strokeStyle = 'rgba(255,255,255,0.92)'; c.lineWidth = 4;
+      c.strokeRect(mx, my, w - mx*2, h - my*2);
+      c.beginPath(); c.moveTo(w*0.5, my); c.lineTo(w*0.5, h - my); c.stroke();
+      c.beginPath(); c.arc(w*0.5, h*0.5, 34, 0, Math.PI*2); c.stroke();
+      // 东西两端球门禁区
+      c.strokeRect(mx, h*0.5 - 52, 58, 104);
+      c.strokeRect(w - mx - 58, h*0.5 - 52, 58, 104);
+    });
+    const matSoccer5 = new THREE.MeshLambertMaterial({map:texOneSoccer5, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2});
+
+    // InstancedMesh 收集器（所有 42 座篮球架与全部球场灯杆统一实例化，frustumCulled=false，大幅压低 DrawCall！）
+    const hoopList = [];
+    const lampList = [];
+    function queueHoop(hx, hz, faceDirZ){ hoopList.push({x:hx, z:hz, d:faceDirZ}); }
+    function queueLamp(lx, lz){ lampList.push({x:lx, z:lz}); }
+
+    function buildBballGrid(key, cols, rows, lampsPerSide){
       const r = rectPx(B[key][0], B[key][1], B[key][2], B[key][3]);
       const W = r[2]-r[0], D = r[3]-r[1], cx=(r[0]+r[2])/2, cz=(r[1]+r[3])/2;
-      const apron = new THREE.Mesh(new THREE.PlaneGeometry(W, D),
-        new THREE.MeshLambertMaterial({color:0xc86f5c, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1}));
-      apron.rotation.x = -Math.PI/2; apron.position.set(cx, 0.10, cz); g.add(apron);
-      const cw = (W - 4) / cols, cd = (D - 4) / rows;
+      const apron = new THREE.Mesh(new THREE.PlaneGeometry(W, D), matApronRed);
+      apron.rotation.x = -Math.PI/2; apron.position.set(cx, 0.105, cz);
+      apron.frustumCulled = false; g.add(apron);
+      const pad = 2.0;
+      const cw = (W - pad*2) / cols, cd = (D - pad*2) / rows;
+      const courtW = Math.max(4, cw - 1.2), courtD = Math.max(8, cd - 1.4);
       for(let ic = 0; ic < cols; ic++){
         for(let ir = 0; ir < rows; ir++){
-          const ux = r[0] + 2 + (ic + 0.5)*cw, uz = r[1] + 2 + (ir + 0.5)*cd;
-          const cm = new THREE.Mesh(new THREE.PlaneGeometry(cw - 1.4, cd - 1.4), matBball);
-          cm.rotation.x = -Math.PI/2; cm.position.set(ux, 0.135, uz); g.add(cm);
-          addHoop(ux, uz - (cd/2 - 1.2),  1);
-          addHoop(ux, uz + (cd/2 - 1.2), -1);
+          const ux = r[0] + pad + (ic + 0.5)*cw, uz = r[1] + pad + (ir + 0.5)*cd;
+          const cm = new THREE.Mesh(new THREE.PlaneGeometry(courtW, courtD), matBball);
+          cm.rotation.x = -Math.PI/2; cm.position.set(ux, 0.135, uz);
+          cm.renderOrder = 1; g.add(cm);
+          const hoopOff = Math.max(2.0, courtD * 0.5 - 0.55);
+          queueHoop(ux, uz - hoopOff,  1);
+          queueHoop(ux, uz + hoopOff, -1);
         }
       }
       addFencePerimeter(r[0], r[2], r[1], r[3], 3.2, 'S');
-      // 球场四周高杆灯柱
-      for(const sx of [r[0]+1, r[2]-1]){
-        for(let k=0;k<3;k++){
-          const lz = r[1] + 6 + k*((D-12)/2);
-          const lp = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 9.5, 6), matSteel);
-          lp.position.set(sx, 4.8, lz); g.add(lp);
-          box(sx-0.45, sx+0.45, 9.4, 9.8, lz-0.25, lz+0.25, matLampGl);
+      const nL = lampsPerSide || 3;
+      for(const sx of [r[0]+1.0, r[2]-1.0]){
+        for(let k=0;k<nL;k++){
+          const lz = r[1] + 5 + k*((D-10)/Math.max(1, nL-1));
+          queueLamp(sx, lz);
         }
       }
     }
-    buildBballGrid('basketballW', 3, 2);   // 西篮球场：6片标准球场（12座篮架，实景 13！）
-    buildBballGrid('basketballN', 2, 2);   // 北篮球场：4片标准球场（8座篮架）
+    buildBballGrid('basketballW', 5, 3, 4);   // 西篮球场：5列×3行=15片标准球场（30座实例化篮架，对照卫星影像！）
+    buildBballGrid('basketballN', 3, 2, 3);   // 北篮球场：3列×2行=6片标准球场（12座实例化篮架，对照卫星影像！）
 
-    // 排球场（2片，含球网与立柱）
+    // 排球场（4列×1行=4片蓝红标准场 + 球网立柱，紧贴北篮球场南侧，对照卫星影像）
     (function(){
       const r = rectPx(B.volleyball[0], B.volleyball[1], B.volleyball[2], B.volleyball[3]);
       const W=r[2]-r[0], D=r[3]-r[1], cx=(r[0]+r[2])/2, cz=(r[1]+r[3])/2;
-      const base = new THREE.Mesh(new THREE.PlaneGeometry(W, D),
-        new THREE.MeshLambertMaterial({color:0xd17e64, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1}));
-      base.rotation.x = -Math.PI/2; base.position.set(cx, 0.10, cz); g.add(base);
-      for(let i=0;i<2;i++){
-        const vx = r[0] + (i+0.5)*(W/2);
-        const ct = new THREE.Mesh(new THREE.PlaneGeometry(W/2-4, D-5),
-          new THREE.MeshLambertMaterial({color:0x4b9468, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2}));
-        ct.rotation.x = -Math.PI/2; ct.position.set(vx, 0.135, cz); g.add(ct);
-        box(vx-(W/4-3), vx-(W/4-2.8), 0.13, 2.5, cz-0.08, cz+0.08, matSteel);
-        box(vx+(W/4-2.8), vx+(W/4-3), 0.13, 2.5, cz-0.08, cz+0.08, matSteel);
-        const net = new THREE.Mesh(new THREE.PlaneGeometry(W/2-6, 1.0),
-          new THREE.MeshLambertMaterial({color:0xffffff, transparent:true, opacity:0.65, side:THREE.DoubleSide}));
-        net.position.set(vx, 2.0, cz); g.add(net);
+      const base = new THREE.Mesh(new THREE.PlaneGeometry(W, D), matApronRed);
+      base.rotation.x = -Math.PI/2; base.position.set(cx, 0.105, cz);
+      base.frustumCulled = false; g.add(base);
+      const cols = 4, pad = 1.6, cw = (W - pad*2) / cols;
+      const cW = Math.max(4, cw - 1.1), cD = Math.max(8, D - 3.2);
+      for(let i = 0; i < cols; i++){
+        const vx = r[0] + pad + (i + 0.5) * cw;
+        const ct = new THREE.Mesh(new THREE.PlaneGeometry(cW, cD), matVolley);
+        ct.rotation.x = -Math.PI/2; ct.position.set(vx, 0.135, cz);
+        ct.renderOrder = 1; g.add(ct);
+        const halfNet = Math.max(2.0, cW * 0.42);
+        box(vx - halfNet - 0.12, vx - halfNet + 0.12, 0.135, 2.5, cz - 0.08, cz + 0.08, matSteel);
+        box(vx + halfNet - 0.12, vx + halfNet + 0.12, 0.135, 2.5, cz - 0.08, cz + 0.08, matSteel);
+        const net = new THREE.Mesh(new THREE.PlaneGeometry(halfNet * 2, 0.95), matCourtNet);
+        net.position.set(vx, 1.98, cz); g.add(net);
       }
       addFencePerimeter(r[0], r[2], r[1], r[3], 2.8, 'S');
     })();
 
-    // 网球场（2片蓝绿场 + 4m 围网）
+    // 网球场（1列×2行=2片南北排列蓝红标准场 + 2道球网 + 4m 围网，对照卫星影像）
     (function(){
       const r = rectPx(B.tennis[0], B.tennis[1], B.tennis[2], B.tennis[3]);
       const W=r[2]-r[0], D=r[3]-r[1], cx=(r[0]+r[2])/2, cz=(r[1]+r[3])/2;
-      const base = new THREE.Mesh(new THREE.PlaneGeometry(W, D),
-        new THREE.MeshLambertMaterial({color:0xc86f5c, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1}));
-      base.rotation.x = -Math.PI/2; base.position.set(cx, 0.10, cz); g.add(base);
-      const ct = new THREE.Mesh(new THREE.PlaneGeometry(W-5, D-6),
-        new THREE.MeshLambertMaterial({color:0x2d7b5c, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2}));
-      ct.rotation.x = -Math.PI/2; ct.position.set(cx, 0.135, cz); g.add(ct);
-      const net = new THREE.Mesh(new THREE.PlaneGeometry(W-7, 1.05),
-        new THREE.MeshLambertMaterial({color:0xffffff, transparent:true, opacity:0.7, side:THREE.DoubleSide}));
-      net.position.set(cx, 0.65, cz); g.add(net);
+      const base = new THREE.Mesh(new THREE.PlaneGeometry(W, D), matApronRed);
+      base.rotation.x = -Math.PI/2; base.position.set(cx, 0.105, cz);
+      base.frustumCulled = false; g.add(base);
+      const rows = 2, pad = 1.8, cd = (D - pad*2) / rows;
+      const cW = Math.max(8, W - 3.2), cD = Math.max(12, cd - 1.8);
+      for(let ir = 0; ir < rows; ir++){
+        const tz = r[1] + pad + (ir + 0.5) * cd;
+        const ct = new THREE.Mesh(new THREE.PlaneGeometry(cW, cD), matTennis);
+        ct.rotation.x = -Math.PI/2; ct.position.set(cx, 0.135, tz);
+        ct.renderOrder = 1; g.add(ct);
+        const halfNet = Math.max(3.0, cW * 0.39);
+        box(cx - halfNet - 0.10, cx - halfNet + 0.10, 0.135, 1.15, tz - 0.07, tz + 0.07, matSteel);
+        box(cx + halfNet - 0.10, cx + halfNet + 0.10, 0.135, 1.15, tz - 0.07, tz + 0.07, matSteel);
+        const net = new THREE.Mesh(new THREE.PlaneGeometry(halfNet * 2, 0.98), matCourtNet);
+        net.position.set(cx, 0.62, tz); g.add(net);
+      }
       addFencePerimeter(r[0], r[2], r[1], r[3], 3.8, 'S');
+      queueLamp(r[0]+1.0, r[1]+8); queueLamp(r[2]-1.0, r[1]+8);
+      queueLamp(r[0]+1.0, r[3]-8); queueLamp(r[2]-1.0, r[3]-8);
     })();
 
-    // 5人制笼式足球场（翠绿草坪 + 双小门 + 围网）
+    // 5人制笼式足球场（2片南北排列翠绿条纹草坪 + 4座小门 + 围网，对照卫星影像）
     (function(){
       const r = rectPx(B.soccer5[0], B.soccer5[1], B.soccer5[2], B.soccer5[3]);
       const W=r[2]-r[0], D=r[3]-r[1], cx=(r[0]+r[2])/2, cz=(r[1]+r[3])/2;
-      const ct = new THREE.Mesh(new THREE.PlaneGeometry(W-2, D-2),
-        new THREE.MeshLambertMaterial({map:texPitch, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2}));
-      ct.rotation.x = -Math.PI/2; ct.position.set(cx, 0.13, cz); g.add(ct);
-      [-1, 1].forEach(dir=>{
-        const gx = cx + dir*(W/2 - 3.5);
-        box(gx-0.1, gx+0.1, 0.13, 2.1, cz-2.2, cz-2.05, matWhite);
-        box(gx-0.1, gx+0.1, 0.13, 2.1, cz+2.05, cz+2.2, matWhite);
-        box(gx-0.1, gx+0.1, 2.0, 2.15, cz-2.2, cz+2.2, matWhite);
-      });
+      const turfBase = new THREE.Mesh(new THREE.PlaneGeometry(W, D),
+        new THREE.MeshLambertMaterial({color:0x4b893b, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1}));
+      turfBase.rotation.x = -Math.PI/2; turfBase.position.set(cx, 0.105, cz);
+      turfBase.frustumCulled = false; g.add(turfBase);
+      const rows = 2, pad = 1.6, cd = (D - pad*2) / rows;
+      const pW = Math.max(12, W - 3.0), pD = Math.max(10, cd - 1.4);
+      for(let ir = 0; ir < rows; ir++){
+        const pz = r[1] + pad + (ir + 0.5) * cd;
+        const ct = new THREE.Mesh(new THREE.PlaneGeometry(pW, pD), matSoccer5);
+        ct.rotation.x = -Math.PI/2; ct.position.set(cx, 0.135, pz);
+        ct.renderOrder = 1; g.add(ct);
+        [-1, 1].forEach(dir=>{
+          const gx = cx + dir * (pW * 0.5 - 1.6);
+          box(gx-0.09, gx+0.09, 0.135, 2.05, pz-2.1, pz-1.95, matWhite);
+          box(gx-0.09, gx+0.09, 0.135, 2.05, pz+1.95, pz+2.1, matWhite);
+          box(gx-0.09, gx+0.09, 1.95, 2.10, pz-2.1, pz+2.1, matWhite);
+        });
+      }
       addFencePerimeter(r[0], r[2], r[1], r[3], 3.6, 'S');
+      queueLamp(r[0]+1.0, r[1]+8); queueLamp(r[2]-1.0, r[1]+8);
+      queueLamp(r[0]+1.0, r[3]-8); queueLamp(r[2]-1.0, r[3]-8);
     })();
+
+    // 批量提交实例化篮球架（42座篮架仅占 5 DrawCall，玻璃篮板合为 1 DrawCall，frustumCulled=false 防 r137 误剔除！）
+    if(hoopList.length > 0){
+      const nH = hoopList.length;
+      const mtx = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scl = new THREE.Vector3(1,1,1);
+      const qRim = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI/2, 0, 0));
+      const imBase  = new THREE.InstancedMesh(new THREE.BoxGeometry(0.84, 0.60, 1.30), matPole, nH);
+      const imPost  = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.10, 3.30, 6), matPole, nH);
+      const imArm   = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.14, 1.35), matPole, nH);
+      const imBoard = new THREE.InstancedMesh(new THREE.BoxGeometry(1.80, 1.08, 0.06), matGlassBk, nH);
+      const imRim   = new THREE.InstancedMesh(new THREE.TorusGeometry(0.24, 0.03, 6, 12), matOrange, nH);
+      for(let i = 0; i < nH; i++){
+        const h = hoopList[i];
+        pos.set(h.x, 0.42, h.z); mtx.compose(pos, quat, scl); imBase.setMatrixAt(i, mtx);
+        pos.set(h.x, 1.80, h.z); mtx.compose(pos, quat, scl); imPost.setMatrixAt(i, mtx);
+        pos.set(h.x, 3.25, h.z + h.d * 0.65); mtx.compose(pos, quat, scl); imArm.setMatrixAt(i, mtx);
+        pos.set(h.x, 3.32, h.z + h.d * 1.32); mtx.compose(pos, quat, scl); imBoard.setMatrixAt(i, mtx);
+        pos.set(h.x, 3.05, h.z + h.d * 1.60); mtx.compose(pos, qRim, scl); imRim.setMatrixAt(i, mtx);
+      }
+      [imBase, imPost, imArm, imBoard, imRim].forEach(im => {
+        im.instanceMatrix.needsUpdate = true;
+        im.frustumCulled = false;
+        g.add(im);
+      });
+    }
+
+    // 批量提交实例化球场高杆灯（frustumCulled=false）
+    if(lampList.length > 0){
+      const nL = lampList.length;
+      const mtx = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scl = new THREE.Vector3(1,1,1);
+      const imPole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.12, 9.5, 6), matSteel, nL);
+      const imHead = new THREE.InstancedMesh(new THREE.BoxGeometry(0.90, 0.40, 0.50), matLampGl, nL);
+      for(let i = 0; i < nL; i++){
+        const lp = lampList[i];
+        pos.set(lp.x, 4.8, lp.z); mtx.compose(pos, quat, scl); imPole.setMatrixAt(i, mtx);
+        pos.set(lp.x, 9.6, lp.z); mtx.compose(pos, quat, scl); imHead.setMatrixAt(i, mtx);
+      }
+      [imPole, imHead].forEach(im => {
+        im.instanceMatrix.needsUpdate = true;
+        im.frustumCulled = false;
+        g.add(im);
+      });
+    }
+    } catch(err){
+      console.warn('[CampusHD] 球场阵列构建异常，已降级跳过:', err);
+    }
   })();
 
   /* ---- 3. 体育训练馆（实景 03 正中标志性天蓝色大跨弧形屋顶室内场馆，B.training） ---- */
