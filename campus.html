@@ -121,6 +121,7 @@
 <div id="stick"><div id="stickNub"></div></div>
 
 <script src="lib/three.min.js"></script>
+<script src="lib/lowpoly_tree_data.js"></script>
 <script>
 (function(){
 'use strict';
@@ -8581,7 +8582,81 @@ function buildCampusLandscapeGroup(){
     flwBush:  leafMat(makeLeafTex(['#2b6422','#3f8430'], ['#eb4b88','#ffd230','#ff6642','#ffffff'], 'tree'))
   };
   const matWillowCurtain = leafMat(makeLeafTex(['#5a9436','#74b246','#92cc5a'], null, 'willow'));
-  const matPalmFrond     = leafMat(makeLeafTex(['#3d7e2a','#549c36','#6fb442'], null, 'palm'));
+  /* ---- 加载用户导入的 Blender 低模树（香樟型宽冠乔木低模 FBX + 0004/0010/0012 真叶贴图！） ---- */
+  function loadEmbeddedTex(dataUrl, tintRgb){
+    const ph = document.createElement('canvas');
+    ph.width = 1; ph.height = 1;
+    const tex = new THREE.Texture(ph);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.anisotropy = MAX_ANISO;
+    const img = new Image();
+    img.onload = function(){
+      if(tintRgb){
+        // 保留原始高精叶片剪影与明暗层次，干净染色为桃花粉 / 风铃木金 / 木棉红！
+        const cv = document.createElement('canvas');
+        cv.width = img.width || 512; cv.height = img.height || 128;
+        const c = cv.getContext('2d');
+        c.drawImage(img, 0, 0, cv.width, cv.height);
+        try {
+          const id = c.getImageData(0, 0, cv.width, cv.height);
+          const d = id.data;
+          const tr = tintRgb[0], tg = tintRgb[1], tb = tintRgb[2];
+          for(let i = 0; i < d.length; i += 4){
+            if(d[i+3] < 20) continue;
+            const lum = (d[i]*0.30 + d[i+1]*0.58 + d[i+2]*0.12) / 255;
+            const boost = 0.52 + lum * 0.92;
+            d[i]   = Math.min(255, Math.round(tr * boost));
+            d[i+1] = Math.min(255, Math.round(tg * boost));
+            d[i+2] = Math.min(255, Math.round(tb * boost));
+          }
+          c.putImageData(id, 0, 0);
+          tex.image = cv;
+        } catch(e){ tex.image = img; }
+      } else {
+        tex.image = img;
+      }
+      tex.needsUpdate = true;
+    };
+    img.src = dataUrl;
+    return tex;
+  }
+
+  let fbxTrunkBatch = null, fbxLeafBatch = null;
+  const HAS_FBX_TREE = !!(typeof window !== 'undefined' && window.LOWPOLY_TREE_DATA && window.LOWPOLY_TREE_DATA.trunkPos);
+  if(HAS_FBX_TREE){
+    const TD = window.LOWPOLY_TREE_DATA;
+    const fbxTrunkGeo = new THREE.BufferGeometry();
+    fbxTrunkGeo.setAttribute('position', new THREE.Float32BufferAttribute(TD.trunkPos, 3));
+    fbxTrunkGeo.setAttribute('normal',   new THREE.Float32BufferAttribute(TD.trunkNorm, 3));
+    // 为 Blender 分叉树干生成柱面 UV，使树皮纹理自然贴合并兼容 PBR 材质！
+    const tUv = new Float32Array((TD.trunkPos.length / 3) * 2);
+    for(let i = 0, j = 0; i < TD.trunkPos.length; i += 3, j += 2){
+      tUv[j]   = Math.atan2(TD.trunkPos[i], TD.trunkPos[i+2]) / (Math.PI * 2) + 0.5;
+      tUv[j+1] = TD.trunkPos[i+1] * 2.4;
+    }
+    fbxTrunkGeo.setAttribute('uv', new THREE.BufferAttribute(tUv, 2));
+    const fbxLeafGeo = new THREE.BufferGeometry();
+    fbxLeafGeo.setAttribute('position', new THREE.Float32BufferAttribute(TD.leafPos, 3));
+    fbxLeafGeo.setAttribute('normal',   new THREE.Float32BufferAttribute(TD.leafNorm, 3));
+    fbxLeafGeo.setAttribute('uv',       new THREE.Float32BufferAttribute(TD.leafUv, 2));
+
+    const fbxLeafMat = (tex) => new THREE.MeshLambertMaterial({
+      map: tex, alphaTest: 0.38, side: THREE.DoubleSide
+    });
+    const matFbxTrunk = new THREE.MeshLambertMaterial({ color: 0xe6d6c4, map: texBark });
+    fbxTrunkBatch = createRotBatcher(fbxTrunkGeo, { trunk: matFbxTrunk });
+    fbxLeafBatch  = createRotBatcher(fbxLeafGeo, {
+      camphorDark:   fbxLeafMat(loadEmbeddedTex(TD.texLeaf04, null)),
+      camphorBright: fbxLeafMat(loadEmbeddedTex(TD.texLeaf10, null)),
+      blossomPink:   fbxLeafMat(loadEmbeddedTex(TD.texLeaf04, [242, 134, 178])),
+      blossomYellow: fbxLeafMat(loadEmbeddedTex(TD.texLeaf10, [248, 206, 46])),
+      blossomRed:    fbxLeafMat(loadEmbeddedTex(TD.texLeaf04, [232, 74, 52]))
+    });
+  }
+  // 棕榈树叶升级为低模树包内的真实羽状棕榈贴图 0012.png！
+  const matPalmFrond = HAS_FBX_TREE
+    ? new THREE.MeshLambertMaterial({ map: loadEmbeddedTex(window.LOWPOLY_TREE_DATA.texPalm12, null), alphaTest: 0.35, side: THREE.DoubleSide })
+    : leafMat(makeLeafTex(['#3d7e2a','#549c36','#6fb442'], null, 'palm'));
   const matGrassBlade    = leafMat(makeGrassBladeTex(false));
   const matGrassFlower   = leafMat(makeGrassBladeTex(true));
   const matSoil          = new THREE.MeshLambertMaterial({map:texSoil});
@@ -8725,19 +8800,43 @@ function buildCampusLandscapeGroup(){
       return false;
     }
 
-    // 渲染单棵精细真叶乔木：树根盘基 + 刷白下干 + 粗糙树皮上干 + 4 根真实外展主树枝 + 12 簇交叉真树叶/花团！
+    // 渲染单棵乔木：优先采用用户导入的 Blender 低模香樟宽冠乔木（310面分叉真树干 + 156面实拍叶贴图树冠），InstancedMesh 高效合批！
     function emitFineTree(x, z, h, species, yOverride, idx){
       const yBase = (yOverride !== undefined && yOverride > 0) ? yOverride : getSouthwestHillY(x, z);
       const ang0 = (idx * 2.39996) % (Math.PI * 2); // 黄金角自然错开每棵树朝向
 
       if(species === 'palm'){
-        // 热带大王椰子：高耸环纹树干 + 9 片弧形羽状真叶！
+        // 热带大王椰子：高耸环纹树干 + 9 片来自低模树包 0012.png 的真实羽状棕榈叶！
         const trH = h * 0.82;
         barkBatch.add('palm', x, yBase + trH/2, z, 0.56, trH, 0.56, ang0);
         for(let k = 0; k < 9; k++){
           const a = ang0 + (k/9)*Math.PI*2;
-          const sc = 0.85 + (k%3)*0.12;
+          const sc = 0.92 + (k%3)*0.14;
           palmBatch.add('p', x, yBase + trH - 0.1, z, sc, sc, sc, a, (k%2)*0.12, 0);
+        }
+        return;
+      }
+
+      if(HAS_FBX_TREE && fbxTrunkBatch && fbxLeafBatch){
+        // 按真实比例缩放 Blender 低模树（原高 11m，归一化后按目标树高 h 缩放，冠幅自然起伏 ±10%！）
+        const crownRatio = (species === 'pink' ? 0.64 : species === 'kapok' ? 0.68 : 0.72) * (0.90 + ((idx * 17) % 21) * 0.01);
+        const sx = h * crownRatio;
+        const sy = h * (0.95 + ((idx * 13) % 11) * 0.012);
+        const sz = sx * (0.94 + ((idx * 7) % 13) * 0.01);
+        const leafKey = species === 'pink'   ? 'blossomPink'
+                      : species === 'yellow' ? 'blossomYellow'
+                      : species === 'kapok'  ? 'blossomRed'
+                      : (idx % 2 === 0 ? 'camphorDark' : 'camphorBright');
+        fbxTrunkBatch.add('trunk', x, yBase - 0.06, z, sx, sy, sz, ang0);
+        fbxLeafBatch.add(leafKey,  x, yBase - 0.06, z, sx, sy, sz, ang0);
+        // 垂柳额外在树冠外缘垂下 8 帘飘逸细叶柳丝！
+        if(species === 'willow'){
+          const wRad = sx * 0.42;
+          for(let k = 0; k < 8; k++){
+            const wa = ang0 + (k/8)*Math.PI*2;
+            const scW = h / 9.2;
+            willowBatch.add('w', x + Math.cos(wa)*wRad, yBase + sy*0.64, z + Math.sin(wa)*wRad, scW, scW, scW, wa);
+          }
         }
         return;
       }
@@ -8985,6 +9084,8 @@ function buildCampusLandscapeGroup(){
     }
   })();
 
+  if(fbxTrunkBatch) fbxTrunkBatch.flush(g);
+  if(fbxLeafBatch)  fbxLeafBatch.flush(g);
   foliageBatch.flush(g);
   willowBatch.flush(g);
   palmBatch.flush(g);
@@ -11368,6 +11469,14 @@ function upgradeCampusToPBR(){
     } else if(!(m0 && m0.transparent && m0.opacity < 0.45)){
       obj.castShadow = true;
       obj.receiveShadow = true;
+      if(m0 && m0.map && m0.alphaTest > 0.15 && !obj.customDepthMaterial){
+        obj.customDepthMaterial = new THREE.MeshDepthMaterial({
+          depthPacking: THREE.RGBADepthPacking,
+          map: m0.map,
+          alphaTest: m0.alphaTest,
+          side: m0.side
+        });
+      }
     } else {
       obj.receiveShadow = true;
     }
