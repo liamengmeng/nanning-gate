@@ -3516,7 +3516,7 @@ function buildTerrain(){
     [930,460,952,514]      // 体育训练馆东侧停车带
   ].forEach(p => {
     const r = rectPx(p[0], p[1], p[2], p[3]);
-    ground(rect(r[0], r[1], r[2], r[3]), '#6d737a', '#636970', 'road', 0.078);
+    ground(rect(r[0], r[1], r[2], r[3]), '#6d737a', '#636970', 'parking', 0.078);
   });
 
   /* ---- 广场铺装（仅保留不与专属精修广场重叠的纯广场区域） ---- */
@@ -4804,6 +4804,66 @@ const texPitch = (function(){
 /* ---------- 地形（多边形 → ShapeGeometry；分层 polygonOffset + 双面不透明水体彻底杜绝消失与闪烁） ---------- */
 const waterMats = [];
 const WATER_MESHES = []; /* DETAIL-PASS-2: 收集水面网格供镜像反射阶段隐藏 */
+let texParking = null;
+let matParking = null;
+try {
+  const _pc = document.createElement('canvas');
+  _pc.width = 256; _pc.height = 256;
+  const _pg = _pc.getContext('2d');
+  if(_pg){
+    _pg.fillStyle = '#565c63';
+    _pg.fillRect(0, 0, 256, 256);
+    for(let i = 0; i < 20; i++){
+      const bx = (i * 71 + 19) % 256, by = (i * 113 + 37) % 256, br = 18 + (i % 4) * 10;
+      const rg = _pg.createRadialGradient(bx, by, 2, bx, by, br);
+      rg.addColorStop(0, i % 2 ? 'rgba(42,46,52,0.22)' : 'rgba(104,110,118,0.16)');
+      rg.addColorStop(1, 'rgba(86,92,99,0)');
+      _pg.fillStyle = rg; _pg.beginPath(); _pg.arc(bx, by, br, 0, Math.PI * 2); _pg.fill();
+    }
+    for(let i = 0; i < 1800; i++){
+      const nx = (i * 53 + (i % 19) * 11) % 256;
+      const ny = (i * 97 + (i % 13) * 17) % 256;
+      _pg.fillStyle = i % 3 === 0 ? 'rgba(38,42,48,0.26)' : (i % 3 === 1 ? 'rgba(122,128,136,0.20)' : 'rgba(68,74,80,0.22)');
+      _pg.fillRect(nx, ny, (i % 2) + 1, 1);
+    }
+    _pg.strokeStyle = 'rgba(34,38,44,0.26)';
+    _pg.lineWidth = 1;
+    _pg.beginPath();
+    _pg.moveTo(0, 128.5); _pg.lineTo(256, 128.5);
+    _pg.stroke();
+    /* 白色停车位线框条带（单瓦片 5.0m×5.0m = 2 个 2.5m×5.0m 标准车位） */
+    _pg.fillStyle = 'rgba(235,239,244,0.72)';
+    _pg.fillRect(0, 6, 256, 4);      // 顶部车位端线
+    _pg.fillRect(0, 6, 2, 232);      // 左边界半线（无缝拼接）
+    _pg.fillRect(254, 6, 2, 232);    // 右边界半线（无缝拼接）
+    _pg.fillRect(126, 6, 4, 232);    // 中间车位分隔线
+    _pg.fillRect(0, 234, 22, 4);     // 左端入口短横标线
+    _pg.fillRect(108, 234, 40, 4);   // 中间入口 T 形短横标线
+    _pg.fillRect(234, 234, 22, 4);   // 右端入口短横标线
+    texParking = new THREE.CanvasTexture(_pc);
+    texParking.wrapS = texParking.wrapT = THREE.RepeatWrapping;
+    const _parkRep = (typeof S_XZ === 'number' ? S_XZ : 1.5) / 5.0; // 1 瓦片 = 5m×5m
+    texParking.repeat.set(_parkRep, _parkRep);
+    texParking.anisotropy = Math.min(8, typeof MAX_ANISO === 'number' ? MAX_ANISO : 8);
+    texParking.encoding = THREE.sRGBEncoding;
+    texParking.needsUpdate = true;
+    matParking = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: texParking,
+      roughness: 0.88,
+      metalness: 0.03,
+      envMapIntensity: 0.55,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1
+    });
+    matParking.userData.snowRole = 'road';
+  }
+} catch(err){
+  console.warn('[parking-tex] init fallback:', err);
+  texParking = null;
+  matParking = null;
+}
 function buildTerrainMeshes(){
   for(const T of TERRAIN){
     const shape = new THREE.Shape();
@@ -4818,6 +4878,8 @@ function buildTerrainMeshes(){
       waterMats.push(mat);
     } else if(T.kind === 'pave'){
       mat = new THREE.MeshLambertMaterial({color:T.c1, map:texPave, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1});
+    } else if(T.kind === 'parking'){
+      mat = matParking || new THREE.MeshLambertMaterial({color:T.c1, polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1});
     } else if(T.kind === 'road'){
       const f = T.y < 0.06 ? 2 : 1;
       const roadOpt = {color:T.c1, polygonOffset:true, polygonOffsetFactor:f, polygonOffsetUnits:f};
