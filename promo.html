@@ -17520,6 +17520,12 @@ DP2_RENDER_PIPELINE = (function initDetailPass2RenderPipeline(){
   };
 
   function getRenderSize(){
+    /* PROMO-FIX: follow the actual canvas buffer, not the window.
+       Recorder sets canvas to 1080x1920 portrait inside a landscape
+       desktop window; using innerWidth/innerHeight here made the
+       scene render target landscape and stretched the recorded video. */
+    const c = renderer.domElement;
+    if(c && c.width > 2 && c.height > 2) return { w: c.width, h: c.height };
     const dpr = renderer.getPixelRatio();
     return {
       w: Math.max(2, Math.floor(window.innerWidth * dpr)),
@@ -20302,6 +20308,7 @@ function tick(){
   window.__promoFrames++;
 }
 addEventListener('resize', function(){
+  if(window.__promoRecording) return; /* PROMO-FIX: don't reset portrait canvas mid-record */
   camera.aspect = innerWidth/innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
