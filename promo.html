@@ -242,8 +242,8 @@
 <div id="promoFade"></div>
 <div id="promoSub"><div id="promoTitle"></div><div id="promoLine"></div><div id="promoText"></div></div>
 <div id="promoPanel">
-  <h1>南宁学院 · 60秒宣传片 · 导演版</h1>
-  <p>天鹅开场 → 图书馆 → 体育馆 → 卧龙岗 → 进入130宿舍<br>点下面按钮，镜头自动播放并录制60秒，结束后视频自动下载。<br>建议用 Chrome / Edge 打开本页，录制时不要切窗口。</p>
+  <h1>南宁学院 · 90秒宣传片 · 全校园巡礼版</h1>
+  <p>南大门 → 教学群 → 不孤湖 → 图书馆 → 体育馆 → 运动场 → 北门 → 宿舍区 → 进入130宿舍<br>点下面按钮，镜头自动播放并录制90秒（无字幕，嫌长可倍速），结束后视频自动下载。<br>建议用 Chrome / Edge 打开本页，录制时不要切窗口。</p>
   <select id="promoRes">
     <option value="1920x1080" selected>1920 × 1080（横屏高清）</option>
     <option value="1080x1920">1080 × 1920（竖屏，抖音）</option>
@@ -19956,82 +19956,83 @@ window.__promoSetTime = function(t){ __promoT = t; __promoDirty = true; };
 })();
 // keyframes: [t, posX,posY,posZ, lookX,lookY,lookZ, fov]  x/z in model coords, y in rendered metres
 const PROMO_KEYS = [
-  // 60s simple director cut: one subject + one movement per segment, look locked.
+  // 90s complete campus tour, geographic S->N->E, no backtracking, one movement per segment.
   // [t, posX,posY,posZ, lookX,lookY,lookZ, fov, ease] x/z model (x1.5=world), y metres.
-  // ease small = near-linear u => velocity never resets to zero at keys (no 鸡走路顿挫)
-  // 0-6 天鹅：直线慢推，look 锁湖面天鹅区
-  [ 0.0,  154, 6.0,-240,  122, 2.0,-280, 52, 0.25],
-  [ 3.0,  144, 7.0,-250,  122, 2.0,-280, 52, 0.25],
-  [ 6.0,  136, 8.5,-258,  118, 3.0,-286, 53, 0.25],
-  // 6-11 宏观：单一拉升后退，look 锁校园中心
-  [ 8.5,  172, 58,-206,   40, 4.0,-330, 55, 0.2],
-  [11.0,  150, 92, -96,   20, 2.0,-320, 55, 0.2],
-  // 11-17 南大门：等半径环绕，look 锁大门
-  [12.5,   46, 14,  56,    0,10.0,  -6, 54, 0.2],
-  [14.5,   18, 10,  62,    0,10.0,  -6, 52, 0.2],
-  [16.0,  -20, 11,  56,    0,10.0,  -6, 52, 0.2],
-  [17.5,  -44, 17,  34,    0,10.0, -12, 54, 0.2],
-  // 17.5-20.5 中轴：直线向前推，look 锁图书馆方向远点
-  [19.0,  -18, 32, -70,    8,14.0,-310, 57, 0.15],
-  [20.5,  -34, 32,-196,   11,20.0,-322, 56, 0.2],
-  // 20.5-27 图书馆：等半径环绕，look 锁图书馆中心
-  [22.0,  -78, 38,-272,   11,20.0,-322, 54, 0.2],
-  [24.0,  -72, 50,-368,   11,20.0,-322, 54, 0.2],
-  [26.0,   -6, 56,-420,   11,20.0,-322, 54, 0.2],
-  [27.5,   56, 48,-398,   11,20.0,-322, 54, 0.2],
-  // 27.5-29.5 转场：直线快飞向体育馆，look 锁体育馆
-  [29.5,  -56, 48,-398,    2,24.0,-452, 56, 0.15],
-  // 29.5-34 体育馆：环绕，look 锁宝鼎
-  [31.0,  -64, 36,-462,    2,15.0,-452, 54, 0.2],
-  [32.5,  -30, 44,-516,    2,14.0,-455, 55, 0.2],
-  [34.0,   30, 58,-548,  -30, 6.0,-565, 57, 0.2],
-  // 34-37 转场：直线快飞向卧龙岗，look 锁宿舍楼
-  [35.5,  170, 84,-560,  300,14.0,-540, 57, 0.15],
-  [37.0,  262, 44,-524,  306,13.0,-536, 56, 0.2],
-  // 37-43 宿舍：横移，look 锁楼体远点（不甩头）
-  [39.0,  288, 24,-552,  306,11.0,-514, 55, 0.2],
-  [41.0,  318, 23,-552,  305,11.0,-514, 55, 0.2],
-  [43.0,  302, 17,-542,  305,10.8,-526, 59, 0.25],
-  // 43-50 走廊：直线前推，look 锁130门
-  [44.5,  296,11.2,-536.2, 306.28,11.0,-532.7, 62, 0.2],
-  [46.0,  298,10.65,-533.25, 306.28,11.0,-532.7, 60, 0.2],
-  [48.0,  301.5,10.65,-533.3, 306.28,11.1,-532.7, 57, 0.25],
-  [50.0,  304.4,10.7,-533.65, 306.28,11.25,-532.7, 52, 0.35],
-  // 50-53 门牌：慢推停留（全片唯一明显减速点）
-  [51.5,  305.4,10.85,-533.6, 306.28,11.25,-532.7, 48, 0.5],
-  [53.0,  305.75,10.9,-533.5, 306.28,11.2,-532.7, 48, 0.5],
-  // 53-58 进门：前推 + look 缓移床->阳台
-  [54.5,  306.28,10.62,-532.2, 306.0,10.5,-528.8, 62, 0.3],
-  [56.0,  306.15,10.6,-530.6, 305.4,10.3,-527.2, 67, 0.3],
-  [58.0,  306.05,10.6,-529.6, 306.8,10.35,-526.4, 68, 0.35],
-  // 58-60 收尾：微拉定格看阳台暖光（不回头甩镜）
-  [60.0,  306.1,10.65,-530.0, 306.4,10.4,-526.2, 66, 0.6]
+  // 0-5 宏观开场：南侧高空拉升俯瞰全校
+  [ 0.0,  120, 95, 150,    0, 0.0,-180, 55, 0.2],
+  [ 5.0,   60, 80,  90,    0, 0.0,-230, 55, 0.2],
+  // 5-11 南大门：等半径环绕特写
+  [ 7.0,   46, 14,  56,    0,10.0,  -6, 54, 0.2],
+  [ 9.0,   18, 10,  62,    0,10.0,  -6, 52, 0.2],
+  [11.0,  -20, 11,  56,    0,10.0,  -6, 52, 0.2],
+  // 11-16 中轴北推：行政楼/综合楼夹道 -> 厚德广场升旗台
+  [13.5,  -44, 22,  16,    0, 8.0,-130, 55, 0.2],
+  [16.0,  -12, 28, -80,    4, 6.0,-180, 56, 0.2],
+  // 16-21 西侧教学群：敷文园/南硅谷横移扫视
+  [18.5,  -55, 48,-140, -185,10.0,-230, 56, 0.2],
+  [21.0,  -85, 52,-245, -225,10.0,-340, 56, 0.2],
+  // 21-26 转向东侧：敷文园A -> 不孤湖天鹅白鹭慢推
+  [23.0,   30, 38,-200,  130, 4.0,-272, 55, 0.2],
+  [24.5,  108, 11,-228,  122, 2.0,-285, 52, 0.25],
+  [26.0,  130,  8,-254,  114, 3.0,-294, 52, 0.25],
+  // 26-33 图书馆：环绕特写（东南->东->北->西）
+  [28.0,   72, 30,-272,   11,20.0,-322, 54, 0.2],
+  [30.0,   64, 48,-362,   11,20.0,-322, 54, 0.2],
+  [31.5,  -10, 56,-425,   11,20.0,-322, 54, 0.2],
+  [33.0,  -75, 45,-388,   11,20.0,-322, 54, 0.2],
+  // 33-38 体育馆：顺势北移环绕宝鼎（look 全程锁体育馆，不跳变）
+  [35.0,  -70, 40,-432,    2,16.0,-445, 54, 0.2],
+  [36.5,  -52, 34,-482,    2,15.0,-448, 54, 0.2],
+  [38.0,   28, 44,-508,   12, 4.0,-562, 56, 0.2],
+  // 38-44 运动区：篮球/排球/网球场 -> 田径场俯瞰 -> 西北新文科
+  [40.0,   72, 66,-522,   20, 2.0,-585, 56, 0.2],
+  [42.0,   42, 82,-652,  -45, 2.0,-600, 56, 0.2],
+  [44.0,  -92, 76,-662,  -60, 8.0,-702, 56, 0.2],
+  // 44-49 北部：英雄馆/校史馆 -> 北门 -> 第二食堂
+  [46.0,  -38, 70,-702,   45, 8.0,-718, 56, 0.2],
+  [47.5,  122, 56,-692,  212, 6.0,-736, 55, 0.2],
+  [49.0,  232, 46,-682,  296, 8.0,-716, 55, 0.2],
+  // 49-55 东侧生活区：宿舍群 -> 第一食堂
+  [51.0,  332, 52,-622,  382, 8.0,-548, 56, 0.2],
+  [53.0,  382, 44,-472,  330,10.0,-402, 55, 0.2],
+  [55.0,  352, 36,-362,  303,10.0,-358, 54, 0.2],
+  // 55-60 北上卧龙岗：look 渐锁3栋，方向连续不翻转（修复旧版体育馆->卧龙岗大翻转）
+  [57.5,  322, 42,-452,  306,12.0,-530, 55, 0.2],
+  [60.0,  262, 44,-524,  306,13.0,-536, 56, 0.2],
+  // 60-69 宿舍：中庭立面横移降落
+  [63.0,  288, 24,-552,  306,11.0,-514, 55, 0.2],
+  [66.0,  318, 23,-552,  305,11.0,-514, 55, 0.2],
+  [69.0,  302, 17,-542,  305,10.8,-526, 59, 0.25],
+  // 69-78 走廊：直线前推，look 锁130门（线性插值防穿墙）
+  [72.0,  296,11.2,-536.2, 306.28,11.0,-532.7, 62, 0.2],
+  [74.0,  298,10.65,-533.25, 306.28,11.0,-532.7, 60, 0.2],
+  [76.0,  301.5,10.65,-533.3, 306.28,11.1,-532.7, 57, 0.25],
+  [78.0,  304.4,10.7,-533.65, 306.28,11.25,-532.7, 52, 0.35],
+  // 78-81.5 门牌：慢推停留（全片唯一明显减速点）
+  [80.0,  305.4,10.85,-533.6, 306.28,11.25,-532.7, 48, 0.5],
+  [81.5,  305.75,10.9,-533.5, 306.28,11.2,-532.7, 48, 0.5],
+  // 81.5-87 进门：前推 + look 缓移床->阳台
+  [83.0,  306.28,10.62,-532.2, 306.0,10.5,-528.8, 62, 0.3],
+  [85.0,  306.15,10.6,-530.6, 305.4,10.3,-527.2, 67, 0.3],
+  [87.0,  306.05,10.6,-529.6, 306.8,10.35,-526.4, 68, 0.35],
+  // 87-90 收尾：微拉定格看阳台暖光（无字幕）
+  [90.0,  306.1,10.65,-530.0, 306.4,10.4,-526.2, 66, 0.6]
 ];
-const PROMO_SUBS = [
-  [0.5, 5.8, '南宁学院 · 校园三维漫游', '不 孤 湖 · 天 鹅 与 白 鹭'],
-  [6.8, 10.8, '南 宁 学 院', '全 校 航 拍'],
-  [11.8, 16.8, '南 大 门', '厚 德 广 场 · 中 轴 起 点'],
-  [20.6, 26.8, '图 书 馆', '校 园 中 心 · 金 色 黄 昏'],
-  [29.0, 33.8, '体 育 馆 · 田 径 场', '宝 鼎 巍 峨 · 逐 光 而 行'],
-  [37.6, 42.8, '卧 龙 岗', '回 到 宿 舍 的 路'],
-  [43.6, 49.8, '卧龙岗 3 栋', '穿 过 走 廊'],
-  [50.6, 52.8, '130 宿 舍', '推 门 进 去'],
-  [53.6, 60.0, '130 宿 舍', '南宁学院 · 等 你 来 漫 游']
-];
+const PROMO_SUBS = []; // 无字幕（用户要求去掉）
 function __promoCR(p0,p1,p2,p3,u){
   const u2=u*u, u3=u2*u;
   return 0.5*((2*p1)+(-p0+p2)*u+(2*p0-5*p1+4*p2-p3)*u2+(-p0+3*p1-3*p2+p3)*u3);
 }
 // Arc-length reparameterisation + smooth speed profile:
 // camera speed is a continuous function (特写慢/过渡快), never resets at keys.
-const PROMO_SPEED=[7.1,17.2,36.8,64.7,84.4,80.8,64.2,59.3,73.6,90.7,94.4,85.4,75.2,70.8,70.7,70.9,72.9,81.1,90.8,88.3,68.3,42.4,23.5,13.4,7.9,4.6,2.7,1.7,1.2,1.1,1.1,1.0,0.7,0.3];
+const PROMO_SPEED=[62,58,38,34,36,52,58,64,66,58,26,22,40,44,46,44,42,40,48,62,66,64,62,60,56,58,52,44,42,34,26,22,16,9,5.5,3.4,2.2,1.6,1.3,1.2,1.1,1.0,0.7];
 const __promoPath=(function(){
   const K=PROMO_KEYS, N=2400, pts=[];
   for(let n=0;n<=N;n++){
     const ft=n/N*(K.length-1), i=Math.min(K.length-2,Math.floor(ft)), u=ft-i;
     const a=K[i],b=K[i+1],p0=K[Math.max(0,i-1)],p3=K[Math.min(K.length-1,i+2)];
     const v=[];
-    for(let c=1;c<=7;c++) v.push(i>=23 ? a[c]+(b[c]-a[c])*u : __promoCR(p0[c],a[c],b[c],p3[c],u));
+    for(let c=1;c<=7;c++) v.push(i>=33 ? a[c]+(b[c]-a[c])*u : __promoCR(p0[c],a[c],b[c],p3[c],u));
     // speed target interpolated smoothly between keys (cosine)
     const s0=PROMO_SPEED[i]||20, s1=PROMO_SPEED[i+1]||20;
     const sp=s0+(s1-s0)*(0.5-0.5*Math.cos(Math.PI*u));
@@ -20044,12 +20045,12 @@ const __promoPath=(function(){
     total+=d; pts[n].s=total;
     pts[n].t=pts[n-1].t + d/Math.max(0.4,(pts[n-1].sp+pts[n].sp)/2);
   }
-  const tScale=60/pts[N].t;
+  const tScale=90/pts[N].t;
   for(const p of pts) p.t*=tScale;
   return pts;
 })();
 function __promoRaw(t){
-  t=Math.max(0,Math.min(60,t));
+  t=Math.max(0,Math.min(90,t));
   const P=__promoPath;
   let lo=0,hi=P.length-1;
   while(lo<hi){ const mid=(lo+hi)>>1; if(P[mid].t<t) lo=mid+1; else hi=mid; }
@@ -20060,12 +20061,12 @@ function __promoRaw(t){
 }
 function __promoApply(t){
   // analytic 5-tap smoothing (no state): kills corner velocity jumps, keeps scrubbing deterministic
-  const taps = t>=42.5
+  const taps = t>=70.5
     ? [[-0.12,1],[-0.06,2],[0,3],[0.06,2],[0.12,1]]
     : [[-0.45,1],[-0.36,2],[-0.27,3],[-0.18,5],[-0.09,7],[0,8],[0.09,7],[0.18,5],[0.27,3],[0.36,2],[0.45,1]];
   const v=[0,0,0,0,0,0,0]; let wsum=0;
   for(const tp of taps){
-    const tt=Math.max(0,Math.min(60,t+tp[0]));
+    const tt=Math.max(0,Math.min(90,t+tp[0]));
     // never smooth across the corridor/door boundary zone in a way that cuts walls:
     // indoor taps stay on the same straight corridor/door line by construction of keys
     const r=__promoRaw(tt);
@@ -20089,11 +20090,11 @@ function __promoApply(t){
   window.__promoPrevDir=_dir.clone(); window.__promoPrevDirT=t;
   camera.lookAt(camera.position.x+_dir.x*10, camera.position.y+_dir.y*10, camera.position.z+_dir.z*10);
   try{ // 湖面平面反射只在湖面/图书馆镜头开，其余镜头关掉省一整遍场景渲染
-    const reflShot = (t<20.5);
-    const wantRefl = reflShot && window.__promoQual!=='low' ? true : (reflShot && t<11);
+    const reflShot = (t<33);
+    const wantRefl = reflShot && window.__promoQual!=='low' ? true : (reflShot && t<26);
     if(DP2_POST_STATE.reflection!==wantRefl && window.__promoRecording) DP2_POST_STATE.reflection=wantRefl;
   }catch(e){}
-  const wantNearP = t>42 ? 0.08 : (v[1]<20 ? 0.4 : 2.0);
+  const wantNearP = t>70 ? 0.08 : (v[1]<20 ? 0.4 : 2.0);
   if(Math.abs(camera.near-wantNearP)>0.01){ camera.near=wantNearP; camera.updateProjectionMatrix(); }
   if(Math.abs(camera.fov-v[6])>0.01){ camera.fov=v[6]; camera.updateProjectionMatrix(); }
   const subEl=document.getElementById('promoSub');
@@ -20109,7 +20110,7 @@ function __promoApply(t){
   }
   if(!shown) subEl.style.opacity=0;
   const fade=document.getElementById('promoFade');
-  fade.style.opacity = (t<0.8 ? (1-t/0.8) : (t>59.2 ? (t-59.2)/0.8 : 0)).toFixed(3);
+  fade.style.opacity = (t<0.8 ? (1-t/0.8) : (t>89.2 ? (t-89.2)/0.8 : 0)).toFixed(3);
 }
 
 /* ===== PROMO realtime recorder (RTX 4070 one-click) ===== */
@@ -20141,7 +20142,7 @@ function __promoApply(t){
         ctx.restore(); break;
       }
     }
-    const fadeA = t<0.8 ? (1-t/0.8) : (t>59.2 ? (t-59.2)/0.8 : 0);
+    const fadeA = t<0.8 ? (1-t/0.8) : (t>89.2 ? (t-89.2)/0.8 : 0);
     if(fadeA>0){ ctx.fillStyle='rgba(0,0,0,'+fadeA.toFixed(3)+')'; ctx.fillRect(0,0,W,H); }
   }
   btn.addEventListener('click', function(){
@@ -20180,7 +20181,7 @@ function __promoApply(t){
       const blob=new Blob(chunks,{type:mime});
       const a=document.createElement('a');
       a.href=URL.createObjectURL(blob);
-      a.download='nanning-promo-60s.'+ext;
+      a.download='nanning-promo-90s.'+ext;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(()=>URL.revokeObjectURL(a.href),4000);
       recording=false; window.__promoRecording=false; btn.disabled=false;
@@ -20193,7 +20194,7 @@ function __promoApply(t){
     const barWrap=document.getElementById('promoBarWrap'), bar=document.getElementById('promoBar');
     barWrap.style.display='block';
     window.__promoRecording=true; // reflection gating active during warmup too
-    const warmTimes=[]; for(let wt=0;wt<=60;wt+=1) warmTimes.push(wt);
+    const warmTimes=[]; for(let wt=0;wt<=90;wt+=1) warmTimes.push(wt);
     let wi=0;
     (function warm(){
       if(wi<warmTimes.length){
@@ -20218,7 +20219,7 @@ function __promoApply(t){
     rec.start(250);
     (function loop(){
       const t=(performance.now()-t0)/1000;
-      if(t>=60){ __promoT=60; __promoDirty=true; drawComposite(ctx,W,H,60); rec.stop(); return; }
+      if(t>=90){ __promoT=90; __promoDirty=true; drawComposite(ctx,W,H,90); rec.stop(); return; }
       __promoT=Math.max(0,t); __promoDirty=true;
       drawComposite(ctx,W,H,__promoT);
       if(vtrack && vtrack.requestFrame) vtrack.requestFrame();
