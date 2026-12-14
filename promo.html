@@ -215,7 +215,7 @@
 
   /* PROMO: hide all UI, subtitle only */
   body > *:not(#gl):not(#promoSub):not(#promoPanel):not(script){display:none !important;}
-  #promoSub{position:fixed;left:0;right:0;bottom:16%;z-index:99;text-align:center;
+  #promoSub{position:fixed;left:0;right:0;bottom:16%;z-index:99;text-align:center;text-shadow:0 2px 18px rgba(0,0,0,.85),0 1px 4px rgba(0,0,0,.9);
     pointer-events:none;font-family:"Noto Serif CJK SC","Noto Sans CJK SC",serif;color:#fff;}
   #promoTitle{font-size:7.2vw;font-weight:900;letter-spacing:.14em;
     text-shadow:0 2px 18px rgba(0,0,0,.75),0 0 42px rgba(255,140,60,.45);}
@@ -242,8 +242,8 @@
 <div id="promoFade"></div>
 <div id="promoSub"><div id="promoTitle"></div><div id="promoLine"></div><div id="promoText"></div></div>
 <div id="promoPanel">
-  <h1>南宁学院 · 30秒竖屏宣传片</h1>
-  <p>天鹅开场 → 图书馆 → 体育馆 → 卧龙岗 → 进入130宿舍<br>点下面按钮，镜头自动播放并录制30秒，结束后视频自动下载。<br>建议用 Chrome / Edge 打开本页，录制时不要切窗口。</p>
+  <h1>南宁学院 · 60秒竖屏宣传片 · 导演版</h1>
+  <p>天鹅开场 → 图书馆 → 体育馆 → 卧龙岗 → 进入130宿舍<br>点下面按钮，镜头自动播放并录制60秒，结束后视频自动下载。<br>建议用 Chrome / Edge 打开本页，录制时不要切窗口。</p>
   <select id="promoRes">
     <option value="1080" selected>1080 × 1920（推荐，抖音高清）</option>
     <option value="720">720 × 1280（文件更小）</option>
@@ -16683,14 +16683,14 @@ const DP2_POST_STATE = {
   film: false,
   reflection: true,
   exposure: 1.00,
-  bloomThreshold: 0.98,
-  bloomStrength: 0.34
+  bloomThreshold: 0.88,
+  bloomStrength: 0.36
 };
 let DP2_RENDER_PIPELINE = null;
 function DP2_POST_SYNC_MOOD(moodIdx, M){
   DP2_POST_STATE.exposure = M.exposure;
-  DP2_POST_STATE.bloomThreshold = moodIdx === 0 ? 1.18 : (moodIdx === 1 ? 0.98 : (moodIdx === 3 ? 1.28 : 0.84));
-  DP2_POST_STATE.bloomStrength  = moodIdx === 0 ? 0.22 : (moodIdx === 1 ? 0.34 : (moodIdx === 3 ? 0.18 : 0.46));
+  DP2_POST_STATE.bloomThreshold = moodIdx === 0 ? 1.18 : (moodIdx === 1 ? 0.88 : (moodIdx === 3 ? 1.28 : 0.84));
+  DP2_POST_STATE.bloomStrength  = moodIdx === 0 ? 0.22 : (moodIdx === 1 ? 0.36 : (moodIdx === 3 ? 0.18 : 0.46));
   if(typeof DP2_SPARKLE_SYNC === 'function') DP2_SPARKLE_SYNC(moodIdx, M);
 }
 
@@ -16715,17 +16715,17 @@ const LIGHTING_MODES = [
   },
   {
     label: '🌅 金色黄昏',
-    sunOff: [-275, 76, -340], sunCol: 0xff9f52, sunInt: 2.15,
-    hemiSky: 0x8294d6, hemiGnd: 0x6b4534, hemiInt: 0.72,
-    fillCol: 0xffcaa0, fillInt: 0.45, fillPos: [180, 95, 240],
-    exposure: 1.00,
-    fogCol: 0x6e4752, fogDens: 0.00056,
-    skyZ: 0x16224c, skyMid: 0x664068, skyH: 0xf48448, sunBand: 0xff7034, skyHalo: 0xffb858,
+    sunOff: [-275, 76, -340], sunCol: 0xff8f3f, sunInt: 2.30,
+    hemiSky: 0x6d7fc4, hemiGnd: 0x5d3a2c, hemiInt: 0.50,
+    fillCol: 0xffcaa0, fillInt: 0.32, fillPos: [180, 95, 240],
+    exposure: 0.98,
+    fogCol: 0x6b3f4c, fogDens: 0.00042,
+    skyZ: 0x0d1838, skyMid: 0x4a2c54, skyH: 0xf96a2e, sunBand: 0xff7034, skyHalo: 0xffb858,
     cld: 0xffb878, cldT: 0x4b3556, night: 0.10,
     env: ['#16224c', '#f48448', '#523830', '#ffd28a'],
     wDeep: 0x142b34, wShal: 0x26484e, wSky: 0x26386e, wMid: 0x764c6c, wHor: 0xf6985a, wSunBand: 0xff7a3c, wSun: 0xffc66e,
     wReflStr: 0.92, wSparkle: 1.35,
-    winEmissive: 0xffad4c, winMapInt: 0.82, winWarmInt: 0.62, winCoolInt: 0.04, winSolidInt: 0.06,
+    winEmissive: 0xffad4c, winMapInt: 0.95, winWarmInt: 0.85, winCoolInt: 0.04, winSolidInt: 0.06,
     lampBulbHex: 0xffe4a6, haloOp: 0.52, haloHex: 0xffcc72, haloScale: 0.92, lanternInt: 0.68
   },
   {
@@ -19933,63 +19933,129 @@ window.__PROMO = true;
 let __promoT = 1, __promoPrevT = 0, __promoDirty = true;
 window.__promoFrames = 0;
 window.__promoSetTime = function(t){ __promoT = t; __promoDirty = true; };
+(function(){ // PROMO: visible 130 door plate (original plate sits behind the frame band)
+  try{
+    const c=document.createElement('canvas'); c.width=256; c.height=96;
+    const x=c.getContext('2d'); x.fillStyle='#2a1418'; x.fillRect(0,0,256,96);
+    x.strokeStyle='#c8a24a'; x.lineWidth=5; x.strokeRect(5,5,246,86);
+    x.fillStyle='#fff'; x.font='900 58px Arial'; x.textAlign='center'; x.textBaseline='middle';
+    x.fillText('130',128,52);
+    const tex=new THREE.CanvasTexture(c);
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(0.46,0.17),
+      new THREE.MeshBasicMaterial({map:tex}));
+    m.position.set(DORM308.cx, DORM308.y+2.42, DORM308.cz+14.18);
+    m.rotation.y=Math.PI; scene.add(m);
+  }catch(e){}
+})();
 // keyframes: [t, posX,posY,posZ, lookX,lookY,lookZ, fov]  x/z in model coords, y in rendered metres
 const PROMO_KEYS = [
-  // 开场：不孤湖低空，天鹅前景 + 白鹭掠过，远景图书馆
-  [ 0.0,  152,  8,-238,  108,  3,-298, 60],
-  [ 2.5,  128, 12,-232,   92,  8,-305, 60],
-  [ 4.5,   88, 26,-205,   45, 14,-310, 58],
-  // 拉升揭示湖面/风雨桥，推向图书馆
-  [ 6.5,   30, 48,-205,    5, 20,-322, 58],
-  [ 8.5,  -78, 42,-262,    0, 26,-322, 58],
-  // 图书馆环绕（西→北→东）
-  [11.0,  -95, 62,-345,    0, 24,-322, 57],
-  [13.0,   30, 72,-415,    0, 22,-330, 57],
-  // 体育馆宝鼎 + 田径场一瞥
-  [15.0,  -95, 60,-432,    0, 18,-448, 58],
-  [16.5, -150, 70,-585,  -70,  2,-575, 58],
-  // 向东飞往卧龙岗宿舍区
-  [18.5,   60,110,-640,  250, 10,-545, 56],
-  [20.0,  238, 62,-585,  294, 12,-540, 58],
-  // 降入卧龙岗3栋中庭，转向南走廊
-  [21.5,  272, 30,-552,  294, 10,-534, 60],
-  [23.0,  276, 12.5,-537, 293,10.5,-533, 62],
-  // 走廊滑行至130门前
-  [25.0,  286,10.7,-533.2, 294,10.5,-532.6, 64],
-  [26.5,  292.6,10.7,-533.6, 293.9,10.6,-531.5, 66],
-  // 推门进入130宿舍，缓推向阳台收尾
-  [28.0,  293.9,10.65,-531.2, 293.9,10.2,-525.5, 68],
-  [30.0,  293.9,10.6,-527.8, 292.6,10.3,-533.0, 68]
+  // 60s director cut. [t, posX,posY,posZ, lookX,lookY,lookZ, fov, ease]
+  // x/z model coords (x1.5=world), y world metres. ease 1=特写停留 0.12=快速掠过
+  // 序幕 0-6 天鹅白鹭特写慢推（南湾天鹅 model~128,-272 / 风雨桥背景）
+  [ 0.0,  152, 5.5,-244,  124, 2.0,-278, 52, 0.9],
+  [ 3.0,  142, 6.5,-252,  118, 2.5,-284, 52, 0.6],
+  [ 6.0,  133, 9.0,-260,  108, 4.0,-292, 54, 0.35],
+  // 6-11 航拍揭示宏观：升降环绕（压低地平线避远景灰塔）
+  [ 8.0,  182, 82,-196,   70, 4.0,-320, 56, 0.2],
+  [ 9.5,  196,118, -60,   24,-42.0,-360, 54, 0.45],
+  [11.0,  164,104,  36,   10,-30.0,-310, 54, 0.8],
+  // 11-17 南大门英雄亮相：低角度推 + 环绕半圈（门 model 0,0）
+  [12.2,   34, 13,  54,    0,10.0,   0, 54, 0.25],
+  [14.0,   16, 7.5, 42,    0,10.5,  -1, 52, 0.6],
+  [15.5,   -8, 9.0, 38,    0,10.5,  -1, 52, 0.6],
+  [17.0,  -30, 15,  22,    0,10.0,  -4, 54, 0.8],
+  // 17-20 中轴跟拍快掠（厚德广场->湖面->图书馆前）
+  [18.0,  -12, 34, -72,    2, 8.0,-206, 58, 0.12],
+  [19.0,    6, 28,-172,   16,10.0,-296, 58, 0.12],
+  [20.0,  -42, 34,-238,   11,22.0,-322, 56, 0.3],
+  // 20-27 图书馆升降环绕特写（中心 model 11,-322）
+  [21.5,  -80, 34,-270,   11,20.0,-322, 54, 0.55],
+  [23.5,  -74, 50,-370,   11,20.0,-322, 54, 0.55],
+  [25.5,   10, 58,-422,   11,20.0,-322, 54, 0.55],
+  [27.0,   72, 46,-386,   11,20.0,-322, 54, 0.85],
+  // 27-28.5 甩镜快速转场
+  [27.8,   10, 64,-432,    2,16.0,-448, 58, 0.1],
+  [28.5,  -88, 42,-394,    2,16.0,-448, 56, 0.3],
+  // 28.5-34 体育馆宝鼎环绕 + 田径场俯拍（馆 1.5,-445 / 田径场 -79,-579）
+  [30.0,  -66, 34,-464,    4,15.0,-452, 54, 0.55],
+  [31.5,  -24, 42,-522,    0,14.0,-460, 55, 0.5],
+  [33.0,   42, 64,-562,  -50, 2.0,-575, 57, 0.45],
+  [34.0,   94, 72,-542,  160,18.0,-545, 57, 0.8],
+  // 34-37 高空快飞转场至卧龙岗
+  [35.5,  182,104,-566,  300,14.0,-540, 57, 0.12],
+  [37.0,  262, 52,-520,  306,14.0,-540, 56, 0.35],
+  // 37-43 宿舍南立面横移 + 越屋顶中庭降落（3栋中心 306.28,-542.19）
+  [38.5,  288, 24,-546,  306,12.0,-533, 55, 0.55],
+  [40.0,  322, 22,-547,  304,12.0,-533, 55, 0.5],
+  [41.5,  318, 30,-541,  304,11.0,-534, 57, 0.35],
+  [43.0,  303, 19,-541,  304,10.8,-533.4, 60, 0.55],
+  // 43-50 走廊稳定器跟拍一镜到底（越栏杆进南走廊 z -533.86..-532.59，线性防穿墙）
+  [44.0,  296,11.4,-536.6, 300,10.8,-533.3, 62, 0.3],
+  [45.0,  297.5,10.65,-533.25, 303,10.9,-533.1, 62, 0.25],
+  [47.0,  300.5,10.65,-533.3, 306,11.0,-532.9, 60, 0.3],
+  [49.0,  303.8,10.65,-533.35, 306.28,11.1,-532.7, 56, 0.5],
+  [50.0,  304.6,10.7,-533.7, 306.28,11.42,-532.7, 52, 0.7],
+  // 50-53 130门牌微距推近停留（门牌 model 306.28,-532.70 y11.21）
+  [51.5,  305.5,10.85,-533.65, 306.28,11.42,-532.7, 48, 0.8],
+  [53.0,  305.8,10.9,-533.55, 306.28,11.42,-532.7, 48, 0.95],
+  // 53-58 推门进室内环视床桌（门洞 model x306.28 z-532.59）
+  [54.0,  306.28,10.62,-533.1, 306.28,10.5,-530.6, 60, 0.3],
+  [55.0,  306.28,10.6,-531.8, 305.4,10.35,-528.6, 66, 0.45],
+  [56.5,  306.05,10.58,-530.2, 305.2,10.15,-527.4, 68, 0.6],
+  [58.0,  306.0,10.58,-529.4, 307.2,10.3,-526.6, 68, 0.7],
+  // 58-60 阳台回望黄昏定格收尾
+  [59.0,  306.15,10.6,-528.4, 305.2,10.3,-530.6, 66, 0.7],
+  [60.0,  306.2,10.65,-527.9, 306.28,10.3,-531.8, 64, 0.95]
 ];
 const PROMO_SUBS = [
-  [0.3, 4.4, '南宁学院 · 校园三维漫游', '不 孤 湖 · 天 鹅 与 白 鹭'],
-  [5.0, 6.4, '不 孤 湖', '风 雨 桥 · 湖 光 倒 影'],
-  [6.8, 12.8, '图 书 馆', '校 园 中 心 · 金 色 黄 昏'],
-  [13.2, 16.4, '体 育 馆 · 田 径 场', '宝 鼎 巍 峨 · 逐 光 而 行'],
-  [17.0, 20.8, '卧 龙 岗', '回 到 宿 舍 的 路'],
-  [21.4, 25.8, '卧龙岗 3 栋', '穿 过 走 廊'],
-  [26.2, 30.0, '130 宿 舍', '南宁学院 · 等 你 来 漫 游']
+  [0.5, 5.8, '南宁学院 · 校园三维漫游', '不 孤 湖 · 天 鹅 与 白 鹭'],
+  [6.8, 10.8, '南 宁 学 院', '全 校 航 拍'],
+  [11.8, 16.8, '南 大 门', '厚 德 广 场 · 中 轴 起 点'],
+  [20.6, 26.8, '图 书 馆', '校 园 中 心 · 金 色 黄 昏'],
+  [29.0, 33.8, '体 育 馆 · 田 径 场', '宝 鼎 巍 峨 · 逐 光 而 行'],
+  [37.6, 42.8, '卧 龙 岗', '回 到 宿 舍 的 路'],
+  [43.6, 49.8, '卧龙岗 3 栋', '穿 过 走 廊'],
+  [50.6, 52.8, '130 宿 舍', '推 门 进 去'],
+  [53.6, 60.0, '130 宿 舍', '南宁学院 · 等 你 来 漫 游']
 ];
 function __promoCR(p0,p1,p2,p3,u){
   const u2=u*u, u3=u2*u;
   return 0.5*((2*p1)+(-p0+p2)*u+(2*p0-5*p1+4*p2-p3)*u2+(-p0+3*p1-3*p2+p3)*u3);
 }
-function __promoApply(t){
+function __promoRaw(t){
   const K = PROMO_KEYS;
+  t = Math.max(0, Math.min(60, t));
   let i = 0;
   while(i < K.length-2 && t > K[i+1][0]) i++;
   const a=K[i], b=K[i+1];
   const p0=K[Math.max(0,i-1)], p3=K[Math.min(K.length-1,i+2)];
   let u = (t-a[0])/(b[0]-a[0]); u = Math.max(0, Math.min(1, u));
-  u = u*u*u*(u*(u*6-15)+10); // smootherstep dwell at keys
+  const ease = (b[8]===undefined?0.7:b[8]);
+  const us = u*u*u*(u*(u*6-15)+10); // smootherstep
+  u = u*(1-ease) + us*ease;
   const v = [];
-  for(let c=1;c<=7;c++) v.push(t>=23 ? a[c]+(b[c]-a[c])*u : __promoCR(p0[c],a[c],b[c],p3[c],u));
+  // outdoor Catmull-Rom; indoor (t>=24) linear so the path can never bulge through walls
+  for(let c=1;c<=7;c++) v.push(t>=43 ? a[c]+(b[c]-a[c])*u : __promoCR(p0[c],a[c],b[c],p3[c],u));
+  return v;
+}
+function __promoApply(t){
+  // analytic 5-tap smoothing (no state): kills corner velocity jumps, keeps scrubbing deterministic
+  const taps=[[-0.18,1],[-0.09,2],[0,3],[0.09,2],[0.18,1]];
+  const v=[0,0,0,0,0,0,0]; let wsum=0;
+  for(const tp of taps){
+    const tt=Math.max(0,Math.min(60,t+tp[0]));
+    // never smooth across the corridor/door boundary zone in a way that cuts walls:
+    // indoor taps stay on the same straight corridor/door line by construction of keys
+    const r=__promoRaw(tt);
+    for(let c=0;c<7;c++) v[c]+=r[c]*tp[1];
+    wsum+=tp[1];
+  }
+  for(let c=0;c<7;c++) v[c]/=wsum;
   camera.position.set(v[0]*S_XZ, v[1], v[2]*S_XZ);
   camera.lookAt(v[3]*S_XZ, v[4], v[5]*S_XZ);
-  const wantNearP = t>20 ? 0.12 : (v[1]<20 ? 0.5 : 2.0);
+  const wantNearP = t>42 ? 0.08 : (v[1]<20 ? 0.4 : 2.0);
   if(Math.abs(camera.near-wantNearP)>0.01){ camera.near=wantNearP; camera.updateProjectionMatrix(); }
   if(Math.abs(camera.fov-v[6])>0.01){ camera.fov=v[6]; camera.updateProjectionMatrix(); }
-  // subtitle fade in/out
   const subEl=document.getElementById('promoSub');
   let shown=false;
   for(const s of PROMO_SUBS){
@@ -20002,10 +20068,8 @@ function __promoApply(t){
     }
   }
   if(!shown) subEl.style.opacity=0;
-  // fade from/to black at ends
   const fade=document.getElementById('promoFade');
-  fade.style.opacity = (t<0.8 ? (1-t/0.8) : (t>29.2 ? (t-29.2)/0.8 : 0)).toFixed(3);
-  /* shadow/refl/LOD on their own cadence */
+  fade.style.opacity = (t<0.8 ? (1-t/0.8) : (t>59.2 ? (t-59.2)/0.8 : 0)).toFixed(3);
 }
 
 /* ===== PROMO realtime recorder (RTX 4070 one-click) ===== */
@@ -20037,7 +20101,7 @@ function __promoApply(t){
         ctx.restore(); break;
       }
     }
-    const fadeA = t<0.8 ? (1-t/0.8) : (t>29.2 ? (t-29.2)/0.8 : 0);
+    const fadeA = t<0.8 ? (1-t/0.8) : (t>59.2 ? (t-59.2)/0.8 : 0);
     if(fadeA>0){ ctx.fillStyle='rgba(0,0,0,'+fadeA.toFixed(3)+')'; ctx.fillRect(0,0,W,H); }
   }
   btn.addEventListener('click', function(){
@@ -20063,7 +20127,7 @@ function __promoApply(t){
       const blob=new Blob(chunks,{type:mime});
       const a=document.createElement('a');
       a.href=URL.createObjectURL(blob);
-      a.download='nanning-promo-30s.'+ext;
+      a.download='nanning-promo-60s.'+ext;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(()=>URL.revokeObjectURL(a.href),4000);
       recording=false; window.__promoRecording=false;
@@ -20079,7 +20143,7 @@ function __promoApply(t){
     rec.start(250);
     (function loop(){
       const t=(performance.now()-t0)/1000;
-      if(t>=30){ __promoT=30; __promoDirty=true; drawComposite(ctx,W,H,30); rec.stop(); return; }
+      if(t>=60){ __promoT=60; __promoDirty=true; drawComposite(ctx,W,H,60); rec.stop(); return; }
       __promoT=Math.max(0,t); __promoDirty=true;
       drawComposite(ctx,W,H,__promoT);
       requestAnimationFrame(loop);
